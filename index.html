@@ -1,0 +1,2351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Offline Village 3D</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #111827; font-family: 'Courier New', monospace; }
+canvas { display: block; }
+
+#hud {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex; gap: 10px; padding: 12px 16px;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.75) 0%, transparent 100%);
+  pointer-events: none; align-items: flex-start;
+}
+.hpanel {
+  background: rgba(0,0,0,0.6);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; padding: 7px 14px; color: #fff;
+}
+.hlabel { font-size: 10px; color: #aaa; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+.hval { font-size: 22px; font-weight: bold; color: #4d96ff; }
+#reliefWrap { min-width: 180px; }
+#reliefBar { width: 100%; height: 11px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; margin-top: 5px; }
+#reliefFill { height: 100%; width: 0%; background: linear-gradient(90deg, #6bcb77, #4d96ff); border-radius: 5px; transition: width 0.4s ease; }
+#reliefPct { font-size: 12px; color: #6bcb77; margin-top: 3px; }
+
+#zoneLbl {
+  position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%);
+  color: rgba(255,255,255,0.35); font-size: 11px; letter-spacing: 3px;
+  text-transform: uppercase; pointer-events: none;
+}
+#actPrompt {
+  position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+  background: rgba(255,255,30,0.92); color: #111; font-weight: bold;
+  font-size: 13px; padding: 5px 15px; border-radius: 6px;
+  pointer-events: none; display: none; animation: pulse 0.7s infinite alternate;
+}
+@keyframes pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.06); } }
+#actPromptZ {
+  position: fixed; bottom: 130px; left: 50%; transform: translateX(-50%);
+  background: rgba(255,140,0,0.93); color: #111; font-weight: bold;
+  font-size: 13px; padding: 5px 15px; border-radius: 6px;
+  pointer-events: none; display: none; animation: pulse 0.7s infinite alternate;
+}
+#instruct {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px; padding: 6px 15px; color: #777; font-size: 11px;
+  pointer-events: none; white-space: nowrap;
+}
+#flashMsg {
+  position: fixed; top: 37%; left: 50%; transform: translateX(-50%);
+  font-size: 28px; font-weight: bold; color: #ffee44; pointer-events: none;
+  display: none; text-shadow: 0 0 18px rgba(255,220,0,0.7); letter-spacing: 2px;
+}
+#winScreen {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+  display: none; flex-direction: column; align-items: center;
+  justify-content: center; gap: 16px; color: #fff;
+}
+#winScreen h1 { font-size: 36px; color: #6bcb77; text-shadow: 0 0 20px rgba(107,203,119,0.6); }
+#winScreen .sub { color: #aaa; font-size: 18px; }
+#winScreen .scoreF { font-size: 28px; color: #4d96ff; font-weight: bold; }
+#winScreen .hint { font-size: 12px; color: #444; margin-top: 10px; }
+
+/* ── Berserk alert bar ── */
+#berserkAlert {
+  position: fixed; top: 86px; left: 50%; transform: translateX(-50%);
+  background: rgba(200,0,0,0.88); color: #fff; font-weight: bold;
+  font-size: 14px; padding: 7px 22px; border-radius: 6px;
+  display: none; z-index: 150; letter-spacing: 2px; white-space: nowrap;
+  animation: pulse 0.5s infinite alternate;
+}
+/* ── Success screen ── */
+#successScreen {
+  position: fixed; inset: 0;
+  background: radial-gradient(ellipse at center, #001a3a 0%, #000811 100%);
+  display: none; flex-direction: column; align-items: center;
+  justify-content: center; gap: 15px; z-index: 600; color: #fff;
+}
+#successScreen .ss-title { font-size: 44px; font-weight: bold; color: #00ffee;
+  text-shadow: 0 0 28px #00ffee, 0 0 55px #0088ff; letter-spacing: 5px; }
+#successScreen .ss-sub   { font-size: 20px; color: #88ddff; }
+#successScreen .ss-detail{ font-size: 13px; color: #446677; letter-spacing: 1px; }
+#successScreen .ss-time  { font-size: 32px; font-weight: bold; color: #ffcc00;
+  text-shadow: 0 0 16px #ffcc00; }
+#successScreen .ss-score { font-size: 20px; color: #4d96ff; }
+#successScreen .ss-hint  { font-size: 12px; color: #223344; margin-top: 10px; }
+/* ── Evolution banner ── */
+#evolveBanner {
+  position: fixed; top: 26%; left: 50%; transform: translateX(-50%);
+  font-size: 34px; font-weight: bold; pointer-events: none;
+  display: none; z-index: 200; letter-spacing: 4px; white-space: nowrap;
+  text-align: center;
+}
+#evolveBanner .sub { display: block; font-size: 16px; letter-spacing: 6px; margin-top: 4px; opacity: 0.85; }
+@keyframes evolveIn {
+  0%   { transform: translateX(-50%) scale(0.1) rotate(-8deg); opacity: 0; }
+  65%  { transform: translateX(-50%) scale(1.18) rotate(2deg); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1)    rotate(0deg); opacity: 1; }
+}
+@keyframes evolveFadeOut {
+  0%   { opacity: 1; transform: translateX(-50%) scale(1) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) scale(0.85) translateY(-24px); }
+}
+/* Evo level badge in HUD */
+.evo-lv0 { color: #888; }
+.evo-lv1 { color: #ff8800; text-shadow: 0 0 8px #ff8800; }
+.evo-lv2 { color: #cc44ff; text-shadow: 0 0 8px #cc44ff; }
+.evo-lv3 { color: #ffcc00; text-shadow: 0 0 12px #ffcc00; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="hpanel">
+    <div class="hlabel">Score</div>
+    <div class="hval" id="scoreVal">0</div>
+  </div>
+  <div class="hpanel" id="reliefWrap">
+    <div class="hlabel">Mental Relief</div>
+    <div id="reliefBar"><div id="reliefFill"></div></div>
+    <div id="reliefPct">0%</div>
+  </div>
+  <div class="hpanel">
+    <div class="hlabel">Devices Offline</div>
+    <div class="hval" id="devicesVal">0 / 0</div>
+  </div>
+  <div class="hpanel">
+    <div class="hlabel">소지 📱</div>
+    <div class="hval" id="collectedVal">0</div>
+  </div>
+  <div class="hpanel">
+    <div class="hlabel">진화 단계</div>
+    <div class="hval evo-lv0" id="evoVal">Lv. 0</div>
+    <div style="font-size:10px;color:#888;margin-top:4px" id="evoProg">🔥 0 / 10</div>
+  </div>
+</div>
+
+<div id="zoneLbl"></div>
+<div id="actPrompt">[ SPACE ] Smash Device</div>
+<div id="actPromptZ">[ Z ] Pick Up Phone</div>
+<div id="instruct">WASD: Move &nbsp;|&nbsp; SPACE: Smash Device &nbsp;|&nbsp; Z: Pick Up / 🔥 Incinerate</div>
+<div id="flashMsg"></div>
+
+<div id="evolveBanner">
+  <span id="evolveLine1">⚡ EVOLUTION I</span>
+  <span class="sub" id="evolveLine2">각성</span>
+</div>
+
+<div id="berserkAlert">🔥 AI 역습! 북쪽 메인프레임으로 탈출하라! 🔥</div>
+
+<div id="successScreen" style="display:none">
+  <div class="ss-title">🌟 SUCCESS 🌟</div>
+  <div class="ss-sub">디지털 세계로 탈출 성공!</div>
+  <div class="ss-detail">AI 메인프레임 속으로 사라졌습니다</div>
+  <div class="ss-time"  id="successTime">⏱ 0:00</div>
+  <div class="ss-score" id="successScore">Score: 0</div>
+  <div class="ss-hint">Press F5 to play again</div>
+</div>
+
+<div id="winScreen">
+  <h1>The village is finally quiet.</h1>
+  <div class="sub">All AI devices have been destroyed.</div>
+  <div class="scoreF" id="finalScore"></div>
+  <div class="hint">Press F5 to play again</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ─────────────────────────────────────────────────────
+//  RENDERER + SCENE + CAMERA
+// ─────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x111827);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x111827, 0.015);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 14, 12);
+camera.lookAt(0, 0, 0);
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ─────────────────────────────────────────────────────
+//  LIGHTING
+// ─────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x223355, 0.9));
+scene.add(new THREE.HemisphereLight(0x4466aa, 0x223322, 0.6));
+
+const sun = new THREE.DirectionalLight(0xfff0dd, 1.3);
+sun.position.set(15, 28, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
+sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
+scene.add(sun);
+
+const schoolLight = new THREE.PointLight(0x88ccff, 0.8, 22);
+schoolLight.position.set(-22, 5, 3); scene.add(schoolLight);
+
+const officeLight = new THREE.PointLight(0xffaacc, 0.8, 22);
+officeLight.position.set(22, 5, 3); scene.add(officeLight);
+
+const serverGlow = new THREE.PointLight(0x00ffff, 1.2, 18);
+serverGlow.position.set(0, 4, 4); scene.add(serverGlow);
+
+// ─────────────────────────────────────────────────────
+//  HELPERS
+// ─────────────────────────────────────────────────────
+function box(w, h, d, color, emissive = 0x000000, emissiveInt = 0) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(emissive), emissiveIntensity: emissiveInt })
+  );
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+function place(mesh, x, y, z) {
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+
+function addBox(w, h, d, color, x, y, z) {
+  const m = box(w, h, d, color);
+  place(m, x, y, z);
+  scene.add(m);
+  return m;
+}
+
+function darken(hex, f) {
+  return (Math.round(((hex >> 16) & 0xff) * f) << 16) |
+         (Math.round(((hex >> 8) & 0xff) * f) << 8) |
+          Math.round((hex & 0xff) * f);
+}
+
+// ─────────────────────────────────────────────────────
+//  GROUND & ZONES
+// ─────────────────────────────────────────────────────
+function makePlane(w, d, color, x, z) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshLambertMaterial({ color })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0, z);
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+
+makePlane(100, 100, 0x223322, 0, 0);          // base
+makePlane(84, 28, 0x3d5a40, 0, -21);          // street (green)
+makePlane(32, 54, 0x3a2e1c, -22, 10);         // school (brown)
+makePlane(14, 54, 0x1a2e3a, 0, 10);           // plaza (blue-gray)
+makePlane(32, 54, 0x2a1e3a, 22, 10);          // office (purple-gray)
+
+// Road
+makePlane(84, 9, 0x1e1e1e, 0, -21);
+// Road markings
+for (let x = -38; x < 38; x += 7) {
+  addBox(3, 0.02, 0.22, 0x888800, x, 0.01, -21);
+}
+// Sidewalk edges
+makePlane(84, 1.5, 0x4a5a4a, 0, -16.5);
+makePlane(84, 1.5, 0x4a5a4a, 0, -25.5);
+
+// Zone dividers (low walls)
+addBox(0.2, 0.5, 54, 0x334444, -8, 0.25, 10);
+addBox(0.2, 0.5, 54, 0x334444, 8, 0.25, 10);
+
+// ─────────────────────────────────────────────────────
+//  BUILDINGS
+// ─────────────────────────────────────────────────────
+function makeBuilding(cx, cz, w, h, d, wallColor, roofColor) {
+  const g = new THREE.Group();
+
+  const walls = box(w, h, d, wallColor);
+  walls.position.y = h / 2; g.add(walls);
+
+  const roof = box(w + 0.4, 0.5, d + 0.4, roofColor);
+  roof.position.y = h + 0.25; g.add(roof);
+
+  // Roof ledge detail
+  const ledge = box(w + 0.8, 0.25, d + 0.8, darken(roofColor, 1.2));
+  ledge.position.y = h - 0.2; g.add(ledge);
+
+  // Windows
+  const winMat = new THREE.MeshLambertMaterial({
+    color: 0x99ddff, emissive: new THREE.Color(0x223355), emissiveIntensity: 0.6
+  });
+  const cols = Math.floor(w / 2.5);
+  for (let row = 0; row < 2; row++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = (c - (cols - 1) / 2) * 2.5;
+      const wy = h * 0.28 + row * 2.2;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.06), winMat);
+      win.position.set(wx, wy, d / 2 + 0.03); g.add(win);
+      const win2 = win.clone(); win2.position.z = -d / 2 - 0.03; g.add(win2);
+    }
+  }
+
+  // Door
+  const door = box(1.4, 2.2, 0.08, 0x6a4422);
+  door.position.set(0, 1.1, d / 2 + 0.04); g.add(door);
+
+  g.position.set(cx, 0, cz);
+  scene.add(g);
+  return g;
+}
+
+makeBuilding(-22, 12, 20, 7, 14, 0x4a6070, 0x2a3a50);  // School
+makeBuilding(22, 12, 18, 11, 14, 0x5a4a68, 0x3a2a50);  // Office tower
+makeBuilding(-34, -30, 9, 5, 8, 0x6a4a3a, 0x4a2a18);   // Street house L
+makeBuilding(34, -30, 9, 5, 8, 0x4a6040, 0x2a4020);    // Street house R
+makeBuilding(0, -38, 11, 4, 9, 0x6a6038, 0x4a4018);    // Street house C
+
+// School sign
+const signPost = addBox(0.15, 2.5, 0.15, 0x666666, -22, 1.25, 4.5);
+const signBoard = addBox(4, 0.9, 0.15, 0x2244aa, -22, 2.8, 4.5);
+// Office sign
+addBox(0.15, 2.5, 0.15, 0x666666, 22, 1.25, 4.5);
+addBox(4, 0.9, 0.15, 0x6622aa, 22, 2.8, 4.5);
+
+// Plaza server pedestal
+const pedestal = addBox(3.2, 0.5, 3.2, 0x0d2030, 0, 0.25, 4);
+addBox(3.6, 0.1, 3.6, 0x00cccc, 0, 0.52, 4);  // glow ring on top
+
+// ─────────────────────────────────────────────────────
+//  TREES
+// ─────────────────────────────────────────────────────
+function makeTree(x, z, h = 3.5, r = 1.4) {
+  const g = new THREE.Group();
+  const trunk = box(0.4, h * 0.55, 0.4, 0x5a3a1a);
+  trunk.position.y = h * 0.275; g.add(trunk);
+  const leaves = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 7, 6),
+    new THREE.MeshLambertMaterial({ color: 0x2d6a2a })
+  );
+  leaves.castShadow = true;
+  leaves.position.y = h * 0.7; g.add(leaves);
+  const topLeaf = new THREE.Mesh(
+    new THREE.SphereGeometry(r * 0.65, 6, 5),
+    new THREE.MeshLambertMaterial({ color: 0x3a8a36 })
+  );
+  topLeaf.position.y = h * 0.92; g.add(topLeaf);
+  g.position.set(x, 0, z); scene.add(g);
+}
+
+[[-36,-15],[-28,-14],[-14,-14],[0,-14],[14,-14],[28,-14],[36,-15],
+ [-36,-32],[-22,-34],[22,-34],[36,-32],
+ [-36,0],[-36,12],[-36,24],[-36,35],
+ [36,0],[36,12],[36,24],[36,35],
+ [-6,-12],[6,-12],[-6,33],[6,33]
+].forEach(([x,z]) => makeTree(x, z));
+
+// ─────────────────────────────────────────────────────
+//  STREET LAMPS
+// ─────────────────────────────────────────────────────
+function makeLamp(x, z) {
+  const g = new THREE.Group();
+  const post = box(0.16, 4.5, 0.16, 0x4a4a4a);
+  post.position.y = 2.25; g.add(post);
+  const arm = box(1.5, 0.12, 0.12, 0x4a4a4a);
+  arm.position.set(0.75, 4.6, 0); g.add(arm);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffbb })
+  );
+  bulb.position.set(1.5, 4.5, 0); g.add(bulb);
+  const shade = box(0.5, 0.2, 0.5, 0x333333);
+  shade.position.set(1.5, 4.72, 0); g.add(shade);
+  const pl = new THREE.PointLight(0xffeeaa, 0.5, 9);
+  pl.position.set(1.5, 4.3, 0); g.add(pl);
+  g.position.set(x, 0, z); scene.add(g);
+}
+[[-20,-16],[0,-16],[20,-16],[-20,-26],[0,-26],[20,-26]].forEach(([x,z]) => makeLamp(x, z));
+
+// ─────────────────────────────────────────────────────
+//  BENCHES
+// ─────────────────────────────────────────────────────
+function makeBench(x, z, ry = 0) {
+  const g = new THREE.Group();
+  const seat = box(2.6, 0.18, 0.85, 0x6a4422);
+  seat.position.y = 0.78; g.add(seat);
+  const back = box(2.6, 0.75, 0.14, 0x6a4422);
+  back.position.set(0, 1.18, -0.36); g.add(back);
+  [[- 1, 0],[1, 0]].forEach(([lx]) => {
+    const leg = box(0.14, 0.78, 0.85, 0x4a2a12);
+    leg.position.set(lx, 0.39, 0); g.add(leg);
+  });
+  g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+}
+makeBench(-5, 14); makeBench(5, 14);
+makeBench(-5, 22, Math.PI); makeBench(5, 22, Math.PI);
+
+// ─────────────────────────────────────────────────────
+//  CREMATORIUM (Phone Incinerator)
+// ─────────────────────────────────────────────────────
+let crematorium = null;
+
+function makeCrematorium(cx, cz) {
+  const g = new THREE.Group();
+
+  // Wide stone base platform
+  const base = box(6.0, 0.5, 6.0, 0x252520);
+  base.position.y = 0.25; g.add(base);
+
+  // Front stone step
+  const step = box(6.8, 0.28, 1.6, 0x2d2d28);
+  step.position.set(0, 0.14, 3.3); g.add(step);
+
+  // Main furnace chamber body
+  const chamber = box(4.2, 3.6, 4.2, 0x1c1918);
+  chamber.position.y = 2.3; g.add(chamber);
+
+  // Roof cap
+  const roofCap = box(4.8, 0.3, 4.8, 0x151412);
+  roofCap.position.y = 4.25; g.add(roofCap);
+
+  // Corner pillars
+  [[-1.95,-1.95],[1.95,-1.95],[-1.95,1.95],[1.95,1.95]].forEach(([px,pz]) => {
+    const col = box(0.45, 4.05, 0.45, 0x222220);
+    col.position.set(px, 2.22, pz); g.add(col);
+  });
+
+  // Furnace mouth — glowing orange interior
+  const mouthGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(1.95, 2.55, 0.08),
+    new THREE.MeshLambertMaterial({ color: 0xff5500, emissive: new THREE.Color(0xff6600), emissiveIntensity: 1.0 })
+  );
+  mouthGlow.position.set(0, 1.78, 2.16); g.add(mouthGlow);
+
+  // Arch frame around mouth
+  const fL = box(0.28, 3.1, 0.22, 0x0e0d0c);
+  fL.position.set(-1.26, 1.9, 2.16); g.add(fL);
+  const fR = fL.clone(); fR.position.set(1.26, 1.9, 2.16); g.add(fR);
+  const fT = box(2.82, 0.28, 0.22, 0x0e0d0c);
+  fT.position.set(0, 3.34, 2.16); g.add(fT);
+
+  // Tall chimney (left-back)
+  const ch1 = box(0.9, 5.6, 0.9, 0x1a1816);
+  ch1.position.set(-0.88, 6.1, -0.75); g.add(ch1);
+  const ch1cap = box(1.18, 0.24, 1.18, 0x0f0f0e);
+  ch1cap.position.set(-0.88, 8.95, -0.75); g.add(ch1cap);
+
+  // Short chimney (right-back)
+  const ch2 = box(0.7, 4.1, 0.7, 0x1a1816);
+  ch2.position.set(0.9, 5.35, -0.75); g.add(ch2);
+  const ch2cap = box(1.0, 0.22, 1.0, 0x0f0f0e);
+  ch2cap.position.set(0.9, 7.5, -0.75); g.add(ch2cap);
+
+  // Sign plaque above arch
+  const signBkg = box(3.6, 0.65, 0.18, 0x1a0c0c);
+  signBkg.position.set(0, 4.6, 2.08); g.add(signBkg);
+  // Three flame bars on sign
+  for (let fi = 0; fi < 3; fi++) {
+    const flame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.44, 0.07),
+      new THREE.MeshLambertMaterial({ color: 0xff6600, emissive: new THREE.Color(0xff6600), emissiveIntensity: 1.0 })
+    );
+    flame.position.set(-0.5 + fi * 0.5, 4.6, 2.14); g.add(flame);
+  }
+
+  // Interior fire glow point light
+  const fireLight = new THREE.PointLight(0xff5500, 2.2, 16);
+  fireLight.position.set(cx, 2.6, cz);
+  scene.add(fireLight);
+
+  // Proximity ring on ground
+  const proxRing = new THREE.Mesh(
+    new THREE.RingGeometry(5.6, 6.1, 36),
+    new THREE.MeshBasicMaterial({ color: 0xff5500, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
+  );
+  proxRing.rotation.x = -Math.PI / 2;
+  proxRing.position.set(cx, 0.02, cz);
+  scene.add(proxRing);
+
+  g.position.set(cx, 0, cz);
+  scene.add(g);
+
+  return {
+    group: g, light: fireLight, proxRing,
+    pos: new THREE.Vector3(cx, 1.8, cz + 1.6),  // phone flies into this point
+    cx, cz,
+    RADIUS: 6.5
+  };
+}
+
+crematorium = makeCrematorium(0, 0);
+
+// ─────────────────────────────────────────────────────
+//  AI MAINFRAME ESCAPE PORTAL  (north edge, z=37)
+// ─────────────────────────────────────────────────────
+function makeEscapePortal(cx, cz) {
+  const g = new THREE.Group();
+
+  // Wide base
+  const base = box(8, 0.45, 3.5, 0x080d1a);
+  base.position.set(0, 0.22, 0); g.add(base);
+
+  // Pillar L
+  const pilMat = new THREE.MeshLambertMaterial({ color:0x0d1525,
+    emissive:new THREE.Color(0x001122), emissiveIntensity:0.3 });
+  const pilL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), pilMat);
+  pilL.position.set(-2.9, 4.5, 0); pilL.castShadow = true; g.add(pilL);
+  const pilR = pilL.clone(); pilR.position.set(2.9, 4.5, 0); g.add(pilR);
+
+  // Arch crossbeam
+  const arch = box(7.4, 0.7, 0.9, 0x0d1525);
+  arch.position.set(0, 9.1, 0); g.add(arch);
+
+  // Side accent fins on pillars
+  [[-3.5, 3],[-3.5, 5],[-3.5, 7],[3.5, 3],[3.5, 5],[3.5, 7]].forEach(([px, py]) => {
+    const fin = box(0.6, 0.15, 0.55, 0x0a1830);
+    fin.position.set(px, py, 0); g.add(fin);
+  });
+
+  // Portal screen (dim at start, blazing when active)
+  const scrMat = new THREE.MeshLambertMaterial({
+    color: 0x00ddff, emissive: new THREE.Color(0x002233), emissiveIntensity: 0.15
+  });
+  const portalMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7.8, 0.06), scrMat);
+  portalMesh.position.set(0, 4.6, 0); g.add(portalMesh);
+
+  // Horizontal scan lines (animated when active)
+  const scanLines = [];
+  for (let i = 0; i < 8; i++) {
+    const sl = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.07, 0.08),
+      new THREE.MeshBasicMaterial({ color:0x00ffff, transparent:true, opacity:0.0 })
+    );
+    sl.position.set(0, 1.0 + i * 0.85, 0.05); g.add(sl);
+    scanLines.push(sl);
+  }
+
+  // LED dots on pillars
+  const ledC = [0x00ffff, 0xff00ff, 0x00ff88, 0xffff00, 0xff4444, 0x44aaff];
+  [-2.9, 2.9].forEach(px => {
+    for (let i = 0; i < 7; i++) {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.12),
+        new THREE.MeshBasicMaterial({ color: ledC[i % ledC.length] }));
+      led.position.set(px + (px < 0 ? -0.52 : 0.52), 1.2 + i * 1.0, 0.52); g.add(led);
+    }
+  });
+
+  // "AI" label blocks on arch
+  for (let bi = 0; bi < 5; bi++) {
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(0.25,0.35,0.08),
+      new THREE.MeshBasicMaterial({ color: bi % 2 === 0 ? 0x00ffff : 0x0044aa }));
+    blk.position.set(-1.5 + bi * 0.75, 9.1, 0.5); g.add(blk);
+  }
+
+  // Portal glow light (dim initially)
+  const portalLight = new THREE.PointLight(0x0088ff, 0.4, 22);
+  portalLight.position.set(cx, 5, cz); scene.add(portalLight);
+
+  // Ground approach ring (dim)
+  const groundRing = new THREE.Mesh(
+    new THREE.RingGeometry(3.2, 3.7, 40),
+    new THREE.MeshBasicMaterial({ color:0x00aaff, transparent:true, opacity:0.08, side:THREE.DoubleSide })
+  );
+  groundRing.rotation.x = -Math.PI/2; groundRing.position.set(cx, 0.02, cz); scene.add(groundRing);
+
+  g.position.set(cx, 0, cz); scene.add(g);
+
+  return {
+    group: g, light: portalLight, portalMesh, scanLines, groundRing,
+    pos: new THREE.Vector3(cx, 0, cz), cx, cz,
+    RADIUS: 4.0, active: false
+  };
+}
+
+let escapePortal = makeEscapePortal(0, 37);
+
+// ─────────────────────────────────────────────────────
+//  DEVICES
+// ─────────────────────────────────────────────────────
+const DDEF = {
+  phone:   { w:0.28, h:0.55, d:0.06, bodyC:0x1a1a2e, scrC:0x33ddff, score:10, pCount:12 },
+  laptop:  { w:1.1,  h:0.65, d:0.85, bodyC:0x2a2a3a, scrC:0x55ffaa, score:20, pCount:16 },
+  desktop: { w:1.05, h:0.85, d:0.14, bodyC:0x1a2a1a, scrC:0xaaff55, score:25, pCount:18 },
+  tablet:  { w:0.56, h:0.88, d:0.07, bodyC:0x2a1a3a, scrC:0xff9944, score:15, pCount:14 },
+  server:  { w:1.4,  h:2.4,  d:0.75, bodyC:0x051020, scrC:0x00ffff, score:100, pCount:55 },
+};
+
+const allDevices = [];
+const allNPCs = [];
+let score = 0, gameWon = false, nearDevice = null;
+let fixedTotalDevices = 0; // original device count for win condition
+
+// ── Phone pickup & chain system ──
+const pickedPhones    = [];  // phones trailing behind player
+const crematingPhones = [];  // phones currently flying into crematorium
+
+// ── Evolution system ──
+let crematedTotal  = 0;  // total phones ever incinerated
+let evolutionLevel = 0;  // 0 = default, 1/2/3 = evolved
+
+// ── Berserk / ending ──
+let berserkMode   = false;
+let gameStartTime = 0;  // set on first keypress
+
+const playerPosHistory = [];  // {x,z} sampled by movement distance
+let _phLastX = 0, _phLastZ = 0;
+const PH_STEP = 0.26;   // world-units between history samples
+const PH_GAP  = 16;     // history samples between each chain element (~4 world units)
+
+// Brief light flashes on device break
+const deviceFlashes = [];
+function spawnFlash(pos, color = 0xffffff) {
+  const pl = new THREE.PointLight(color, 8, 7);
+  pl.position.copy(pos);
+  scene.add(pl);
+  deviceFlashes.push({ light: pl, life: 1.0 });
+}
+function updateFlashes(dt) {
+  for (let i = deviceFlashes.length - 1; i >= 0; i--) {
+    const f = deviceFlashes[i];
+    f.life -= dt * 5;               // fast fade
+    f.light.intensity = f.life * 8;
+    if (f.life <= 0) { scene.remove(f.light); deviceFlashes.splice(i, 1); }
+  }
+}
+
+class Device3D {
+  constructor(type, x, y, z) {
+    this.type = type;
+    this.def = DDEF[type];
+    this.broken = false;
+    this.owner = null;
+    this.t = Math.random() * 100;
+    this.glitchLights = [];
+    // Drop-to-ground animation
+    this.falling = false;
+    this.fallVY = 0;
+    this.fallRotV = 0;
+    this.groundY = 0.08;
+    this.pickedUp = false;
+
+    const { w, h, d, bodyC, scrC } = this.def;
+    this.group = new THREE.Group();
+
+    this.bodyMesh = box(w, h, d, bodyC);
+    this.group.add(this.bodyMesh);
+
+    const scrMat = new THREE.MeshLambertMaterial({
+      color: scrC,
+      emissive: new THREE.Color(scrC).multiplyScalar(0.35),
+    });
+
+    if (type === 'server') {
+      for (let i = 0; i < 4; i++) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.28, 0.02), scrMat.clone());
+        panel.position.set(0, h / 2 - 0.25 - i * 0.58, d / 2 + 0.01);
+        this.group.add(panel);
+      }
+      for (let i = 0; i < 8; i++) {
+        const lm = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 5, 5),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x00ff44 : 0xff5500 })
+        );
+        lm.position.set(-w / 2 + 0.1 + i * 0.18, -h / 2 + 0.15, d / 2 + 0.02);
+        this.group.add(lm);
+        this.glitchLights.push(lm);
+      }
+    } else if (type === 'laptop') {
+      const scrMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, h * 0.82, 0.02), scrMat);
+      scrMesh.position.set(0, h * 0.12, d / 2 + 0.01);
+      this.group.add(scrMesh);
+      const base = box(w, 0.08, d, bodyC);
+      base.position.y = -h / 2 + 0.04;
+      this.group.add(base);
+      this.screenMesh = scrMesh;
+    } else {
+      const scrMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, h * 0.78, 0.02), scrMat);
+      scrMesh.position.set(0, h * 0.08, d / 2 + 0.01);
+      this.group.add(scrMesh);
+      this.screenMesh = scrMesh;
+      if (type === 'desktop') {
+        const stand = box(0.14, 0.35, 0.14, bodyC);
+        stand.position.set(0, -h / 2 - 0.175, 0);
+        this.group.add(stand);
+        const standBase = box(0.55, 0.06, 0.38, bodyC);
+        standBase.position.set(0, -h / 2 - 0.38, 0);
+        this.group.add(standBase);
+      }
+    }
+
+    this.group.position.set(x, y, z);
+    scene.add(this.group);
+  }
+
+  get cx() { return this.group.position.x; }
+  get cz() { return this.group.position.z; }
+
+  update(dt) {
+    this.t += dt;
+
+    // ── Drop-to-ground physics ──
+    if (this.broken && this.falling) {
+      this.fallVY -= 28 * dt;
+      this.group.position.y += this.fallVY * dt;
+      this.group.rotation.z += this.fallRotV * dt;
+      this.group.rotation.x += this.fallRotV * dt * 0.4;
+      if (this.group.position.y <= this.groundY) {
+        this.group.position.y = this.groundY;
+        this.falling = false;
+        // Lay flat on the ground
+        this.group.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+        this.group.rotation.z += (Math.random() - 0.5) * 0.6;
+        // Small bounce dust
+        spawnParticles(this.group.position.clone(), 4);
+      }
+      return;
+    }
+
+    if (this.broken) return;
+
+    if (this.screenMesh && Math.sin(this.t * 0.9) > 0.88) {
+      this.screenMesh.position.x = (Math.random() - 0.5) * 0.04;
+    } else if (this.screenMesh) {
+      this.screenMesh.position.x = 0;
+    }
+    this.glitchLights.forEach((l, i) => {
+      const on = Math.sin(this.t * 2.5 + i * 1.3) > 0;
+      l.material.color.setHex(on ? (i % 2 === 0 ? 0x00ff44 : 0xff5500) : 0x111111);
+    });
+  }
+
+  break() {
+    if (this.broken) return false;
+    this.broken = true;
+
+    const { w, h, d } = this.def;
+    const impactPos = this.group.position.clone();
+    impactPos.y += h / 2;
+
+    // ── Darken body & screen ──
+    this.bodyMesh.material.color.setHex(0x111111);
+    if (this.screenMesh) {
+      this.screenMesh.material.color.setHex(0x080808);
+      this.screenMesh.material.emissive.setHex(0x000000);
+    }
+
+    // ── Visible screen cracks (diagonal lines) ──
+    const crackColors = [0xffffff, 0xff3300, 0xffcc00, 0xffffff];
+    for (let i = 0; i < 6; i++) {
+      const len = w * (0.5 + Math.random() * 0.7);
+      const thickness = Math.max(0.025, w * 0.07); // proportional, visible on phones
+      const cr = new THREE.Mesh(
+        new THREE.BoxGeometry(len, thickness, 0.025),
+        new THREE.MeshBasicMaterial({ color: crackColors[i % crackColors.length] })
+      );
+      cr.position.set(
+        (Math.random() - 0.5) * w * 0.5,
+        (Math.random() - 0.5) * h * 0.55,
+        d / 2 + 0.03
+      );
+      cr.rotation.z = (Math.random() - 0.5) * Math.PI;
+      this.group.add(cr);
+    }
+    // Central impact star (cross)
+    const starH = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, Math.max(0.03, w * 0.08), 0.025),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    starH.position.z = d / 2 + 0.035; this.group.add(starH);
+    const starV = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.03, w * 0.08), h * 0.9, 0.025),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    starV.position.z = d / 2 + 0.035; this.group.add(starV);
+
+    // ── Body tilt on impact ──
+    this.bodyMesh.rotation.z += (Math.random() - 0.5) * 0.8;
+    this.bodyMesh.rotation.x += (Math.random() - 0.5) * 0.5;
+
+    // ── Drop to ground (phones & tablets fly out of hand) ──
+    if (this.type === 'phone' || this.type === 'tablet') {
+      this.falling = true;
+      this.fallVY = 2 + Math.random() * 2;     // small upward toss
+      this.fallRotV = (Math.random() - 0.5) * 10; // spin
+    }
+
+    // ── Bright flash at impact ──
+    spawnFlash(impactPos, this.def.scrC);
+
+    // ── More / bigger particles ──
+    const extraCount = this.type === 'phone' || this.type === 'tablet'
+      ? this.def.pCount * 2   // double particles for small devices (more visible)
+      : this.def.pCount;
+    spawnParticles(impactPos, extraCount);
+
+    if (this.owner) this.owner.react();
+    return true;
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  PARTICLES
+// ─────────────────────────────────────────────────────
+const particles = [];
+const P_COLORS = [0xff3333, 0xff9900, 0xffffff, 0x33aaff, 0xff33ff, 0x33ff99, 0xffff33, 0x00ffcc];
+
+function spawnParticles(pos, count) {
+  for (let i = 0; i < count; i++) {
+    const c = P_COLORS[i % P_COLORS.length];
+    const s = 0.08 + Math.random() * 0.18;
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(s, s, s),
+      new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1 })
+    );
+    m.position.copy(pos).addScaledVector(new THREE.Vector3(
+      (Math.random() - 0.5) * 0.5, Math.random() * 0.4, (Math.random() - 0.5) * 0.5), 1);
+    const vel = new THREE.Vector3(
+      (Math.random() - 0.5) * 7,
+      Math.random() * 7 + 2,
+      (Math.random() - 0.5) * 7
+    );
+    particles.push({ m, vel, life: 1, decay: 0.018 + Math.random() * 0.025 });
+    scene.add(m);
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= p.decay;
+    if (p.life <= 0) {
+      scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose();
+      particles.splice(i, 1); continue;
+    }
+    p.m.position.addScaledVector(p.vel, dt);
+    p.vel.y -= 12 * dt;
+    p.vel.x *= 0.97; p.vel.z *= 0.97;
+    p.m.material.opacity = p.life;
+    p.m.rotation.x += dt * 3; p.m.rotation.z += dt * 2;
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  NPC CLASS
+// ─────────────────────────────────────────────────────
+class NPC3D {
+  constructor(type, x, z, colorIdx) {
+    this.type = type;
+    this.device = null;
+    this.reacting = 0;
+    this.t = Math.random() * 100;
+    this.walkSpeed = 0;
+    this.walkDir = 1;
+    this.homeX = x; this.homeZ = z;
+
+    // Zone-aware walk limits
+    if (type === 'student') {
+      this.walkMinX = -38; this.walkMaxX = -8;
+    } else if (type === 'worker') {
+      this.walkMinX = 8; this.walkMaxX = 38;
+    } else {
+      this.walkMinX = -38; this.walkMaxX = 38;
+    }
+
+    // Respawn / flee / idle state
+    this.respawnTimer = -1;
+    this.isRespawned = false;
+    this.isIdle = false;
+    this.fleeMode = false;
+    // Berserk state
+    this.isBerserk  = false;
+    this.flameGroup = null;
+    const IDLE_LIST = ['read', 'stretch', 'write', 'look', 'jog'];
+    this.idleBehavior = IDLE_LIST[Math.floor(Math.random() * IDLE_LIST.length)];
+
+    const shirtPalettes = {
+      student:    [0x5577cc, 0xcc5577, 0x77cc55, 0x7755cc],
+      worker:     [0x8866cc, 0xcc6688, 0x66cc88, 0xcc8866],
+      pedestrian: [0xcc3333, 0x3355cc, 0x33aa55, 0xcc8822, 0x9933cc],
+    };
+    this.shirtColor = (shirtPalettes[type] || shirtPalettes.pedestrian)[colorIdx % 5];
+
+    this.group = new THREE.Group();
+
+    // Separate legs for animation
+    const legColor = darken(this.shirtColor, 0.55);
+    const legL = box(0.3, 0.72, 0.38, legColor);
+    legL.position.set(-0.19, 0.36, 0); this.group.add(legL);
+    const legR = box(0.3, 0.72, 0.38, legColor);
+    legR.position.set(0.19, 0.36, 0); this.group.add(legR);
+    this.legL = legL; this.legR = legR;
+
+    const body = box(0.72, 1.02, 0.44, this.shirtColor);
+    body.position.y = 1.08; this.group.add(body);
+
+    this.headMesh = box(0.58, 0.58, 0.58, 0xfdc99c);
+    this.headMesh.position.y = 1.86; this.group.add(this.headMesh);
+
+    // Eyes with separate materials so we can change color
+    const eyeG = new THREE.BoxGeometry(0.1, 0.1, 0.02);
+    const eL = new THREE.Mesh(eyeG, new THREE.MeshBasicMaterial({ color: 0x222222 }));
+    eL.position.set(-0.13, 1.88, 0.3); this.group.add(eL);
+    const eR = new THREE.Mesh(eyeG, new THREE.MeshBasicMaterial({ color: 0x222222 }));
+    eR.position.set(0.13, 1.88, 0.3); this.group.add(eR);
+    this.eyeL = eL; this.eyeR = eR;
+
+    if (type === 'student') {
+      const cap = box(0.64, 0.14, 0.64, 0x2244bb);
+      cap.position.y = 2.23; this.group.add(cap);
+      const brim = box(0.88, 0.07, 0.44, 0x1a3399);
+      brim.position.set(0, 2.16, 0.1); this.group.add(brim);
+    } else if (type === 'worker') {
+      const hair = box(0.61, 0.14, 0.61, 0x221111);
+      hair.position.y = 2.22; this.group.add(hair);
+      const tie = box(0.11, 0.65, 0.06, 0xcc2222);
+      tie.position.set(0, 1.08, 0.22); this.group.add(tie);
+    } else {
+      const hColors = [0x2a1a0a, 0xaa6622, 0xddcc88, 0x111111, 0x884422];
+      const hair = box(0.61, 0.16, 0.61, hColors[colorIdx % hColors.length]);
+      hair.position.y = 2.22; this.group.add(hair);
+    }
+
+    // Exclamation bubble (reaction / flee)
+    this.exGroup = new THREE.Group();
+    const excBar = box(0.12, 0.48, 0.12, 0xffff00);
+    excBar.position.y = 0.28; this.exGroup.add(excBar);
+    const excDot = box(0.15, 0.15, 0.15, 0xffff00);
+    excDot.position.y = -0.12; this.exGroup.add(excDot);
+    this.exGroup.position.set(0.5, 2.4, 0);
+    this.exGroup.visible = false;
+    this.group.add(this.exGroup);
+    this.excBar = excBar; this.excDot = excDot;
+
+    // Arms
+    const armMat = new THREE.MeshLambertMaterial({ color: darken(this.shirtColor, 0.85) });
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.88, 0.23), armMat);
+    armL.position.set(-0.48, 1.1, 0); this.group.add(armL);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.88, 0.23), armMat.clone());
+    armR.position.set(0.48, 1.1, 0); this.group.add(armR);
+    this.armL = armL; this.armR = armR;
+
+    // ── Idle props ──
+    this.idleProp = null;
+    if (this.idleBehavior === 'read') {
+      const book = new THREE.Group();
+      book.add(box(0.5, 0.36, 0.04, 0xcc7733));
+      const pL = box(0.22, 0.28, 0.005, 0xfff8ee); pL.position.set(-0.1, 0, 0.025); book.add(pL);
+      const pR = box(0.22, 0.28, 0.005, 0xfff8ee); pR.position.set(0.1, 0, 0.025); book.add(pR);
+      book.position.set(0.28, 1.44, 0.35); book.rotation.x = -0.15;
+      book.visible = false; this.group.add(book); this.idleProp = book;
+    } else if (this.idleBehavior === 'write') {
+      const clip = new THREE.Group();
+      clip.add(box(0.38, 0.5, 0.04, 0xaa7733));
+      const paper = box(0.30, 0.40, 0.005, 0xffffff); paper.position.z = 0.025; clip.add(paper);
+      const clipper = box(0.11, 0.07, 0.04, 0x888888); clipper.position.set(0, 0.27, 0.04); clip.add(clipper);
+      clip.position.set(0.26, 1.44, 0.32); clip.rotation.x = -0.25;
+      clip.visible = false; this.group.add(clip); this.idleProp = clip;
+    }
+
+    this.group.position.set(x, 0, z);
+    scene.add(this.group);
+  }
+
+  // ── Called when device breaks ──
+  react() {
+    this.reacting = 3.5;
+    this.exGroup.visible = true;
+    // Orange-red surprise flash
+    this.excBar.material.color.setHex(0xff4400);
+    this.excDot.material.color.setHex(0xff4400);
+    this.respawnTimer = 15.0; // will come back with a new phone in 15 s
+  }
+
+  // ── Begin non-AI idle behavior ──
+  startIdle() {
+    this.isIdle = true;
+    // Reset exclamation to yellow
+    this.excBar.material.color.setHex(0xffff00);
+    this.excDot.material.color.setHex(0xffff00);
+    if (this.idleProp) this.idleProp.visible = true;
+    // Movement-based idle behaviors need a walk speed
+    if (this.idleBehavior === 'jog')  { this.walkSpeed = 2.2; this.walkDir = Math.random() > 0.5 ? 1 : -1; }
+    if (this.idleBehavior === 'look') { this.walkSpeed = 0.5; this.walkDir = Math.random() > 0.5 ? 1 : -1; }
+  }
+
+  // ── Idle animations (no device) ──
+  updateIdleBehavior(dt) {
+    switch (this.idleBehavior) {
+
+      case 'read':
+        this.headMesh.rotation.x = 0.22 + Math.sin(this.t * 0.4) * 0.04;
+        this.armL.rotation.x = -0.35 + Math.sin(this.t * 0.3) * 0.05;
+        this.armR.rotation.x = -0.40 + Math.sin(this.t * 0.3) * 0.05;
+        if (this.idleProp) this.idleProp.rotation.z = Math.sin(this.t * 0.28) * 0.04;
+        break;
+
+      case 'stretch': {
+        const sc = Math.sin(this.t * 0.55);
+        if (sc > 0.3) {
+          this.armL.rotation.x = -sc * 2.0;
+          this.armR.rotation.x = -sc * 2.0;
+          this.group.position.y = sc * 0.12;
+          this.headMesh.rotation.x = -0.22;
+        } else {
+          this.armL.rotation.x *= 0.9;
+          this.armR.rotation.x *= 0.9;
+          this.group.position.y = Math.max(0, this.group.position.y - dt * 0.5);
+          this.headMesh.rotation.x *= 0.9;
+        }
+        break;
+      }
+
+      case 'write':
+        this.headMesh.rotation.x = 0.28;
+        this.armR.rotation.x = -0.28 + Math.sin(this.t * 2.2) * 0.13;
+        this.armL.rotation.x = -0.2;
+        if (this.idleProp) this.idleProp.position.y = 1.44 + Math.sin(this.t * 1.8) * 0.02;
+        break;
+
+      case 'look':
+        this.headMesh.rotation.y = Math.sin(this.t * 0.55) * 0.85;
+        // Slow wander
+        this.group.position.x = Math.max(this.walkMinX, Math.min(this.walkMaxX,
+          this.group.position.x + this.walkDir * this.walkSpeed * dt));
+        if (this.group.position.x <= this.walkMinX + 1) this.walkDir = 1;
+        if (this.group.position.x >= this.walkMaxX - 1) this.walkDir = -1;
+        this.group.rotation.y = this.walkDir > 0 ? 0 : Math.PI;
+        this.group.position.y = Math.abs(Math.sin(this.t * 2)) * 0.03;
+        this.legL.rotation.x = Math.sin(this.t * 2) * 0.2;
+        this.legR.rotation.x = -Math.sin(this.t * 2) * 0.2;
+        break;
+
+      case 'jog':
+        this.group.position.x = Math.max(this.walkMinX, Math.min(this.walkMaxX,
+          this.group.position.x + this.walkDir * this.walkSpeed * dt));
+        if (this.group.position.x <= this.walkMinX + 1) this.walkDir = 1;
+        if (this.group.position.x >= this.walkMaxX - 1) this.walkDir = -1;
+        this.group.rotation.y = this.walkDir > 0 ? 0 : Math.PI;
+        this.group.position.y = Math.abs(Math.sin(this.t * 7)) * 0.1;
+        this.legL.rotation.x = Math.sin(this.t * 7) * 0.55;
+        this.legR.rotation.x = -Math.sin(this.t * 7) * 0.55;
+        this.armL.rotation.x = -Math.sin(this.t * 7) * 0.5;
+        this.armR.rotation.x =  Math.sin(this.t * 7) * 0.5;
+        break;
+    }
+  }
+
+  // ── Normal walk (holding device) ──
+  updateWalk(dt) {
+    this.group.position.x = Math.max(this.walkMinX, Math.min(this.walkMaxX,
+      this.group.position.x + this.walkDir * this.walkSpeed * dt));
+    if (this.group.position.x <= this.walkMinX + 0.5) this.walkDir = 1;
+    if (this.group.position.x >= this.walkMaxX - 0.5) this.walkDir = -1;
+    this.group.rotation.y = this.walkDir > 0 ? 0 : Math.PI;
+    this.group.position.y = Math.abs(Math.sin(this.t * 4.5)) * 0.06;
+    this.legL.rotation.x =  Math.sin(this.t * 4.5) * 0.38;
+    this.legR.rotation.x = -Math.sin(this.t * 4.5) * 0.38;
+    this.armL.rotation.x =  Math.sin(this.t * 4.5) * 0.28;
+    this.armR.rotation.x = -Math.sin(this.t * 4.5) * 0.28;
+    if (this.device && !this.device.broken) {
+      const dg = this.device.group;
+      dg.position.x = this.group.position.x + this.walkDir * 0.48;
+      dg.position.y = this.group.position.y + 1.55;
+      dg.position.z = this.group.position.z + 0.28;
+      dg.rotation.y = this.walkDir > 0 ? -0.25 : Math.PI + 0.25;
+    }
+  }
+
+  // ── Respawn with new phone after timer ──
+  respawnWithPhone() {
+    this.isIdle = false;
+    this.isRespawned = true;
+    if (this.idleProp) this.idleProp.visible = false;
+    // Reset pose
+    this.headMesh.rotation.set(0, 0, 0);
+    this.armL.rotation.x = 0; this.armR.rotation.x = 0;
+    this.legL.rotation.x = 0; this.legR.rotation.x = 0;
+    // Teleport to random street position away from player
+    let rx, rz;
+    let tries = 0;
+    do {
+      rx = (Math.random() - 0.5) * 68;
+      rz = -28 + (Math.random() - 0.5) * 10;
+      tries++;
+    } while (tries < 20 &&
+      Math.hypot(rx - playerGroup.position.x, rz - playerGroup.position.z) < 12);
+    this.group.position.set(rx, 0, rz);
+    this.group.rotation.y = 0;
+    // Create new phone
+    const newPhone = new Device3D('phone', rx + 0.4, 1.52, rz);
+    this.device = newPhone;
+    newPhone.owner = this;
+    allDevices.push(newPhone);
+    // Walk as pedestrian (street bounds)
+    this.walkMinX = -38; this.walkMaxX = 38;
+    this.walkSpeed = 1.8 + Math.random() * 0.9;
+    this.walkDir = Math.random() > 0.5 ? 1 : -1;
+    // Spawn a few sparkles to signal the return
+    spawnParticles(this.group.position.clone().setY(1.5), 6);
+  }
+
+  // ── Main update ──
+  update(dt) {
+    this.t += dt;
+
+    // ── Berserk: head on fire, hunt the player ──
+    if (this.isBerserk) {
+      // Chase player
+      const dx = playerGroup.position.x - this.group.position.x;
+      const dz = playerGroup.position.z - this.group.position.z;
+      const dist = Math.sqrt(dx*dx + dz*dz);
+      if (dist > 0.4) {
+        const nx = dx/dist, nz = dz/dist;
+        this.group.position.x = Math.max(-38, Math.min(38, this.group.position.x + nx * 5.6 * dt));
+        this.group.position.z = Math.max(-38, Math.min(38, this.group.position.z + nz * 5.6 * dt));
+        this.group.rotation.y = Math.atan2(nx, nz);
+      }
+      this.group.position.y = Math.abs(Math.sin(this.t * 10)) * 0.1;
+      this.legL.rotation.x =  Math.sin(this.t * 10) * 0.68;
+      this.legR.rotation.x = -Math.sin(this.t * 10) * 0.68;
+      this.armL.rotation.x = -Math.sin(this.t * 10) * 0.52;
+      this.armR.rotation.x =  Math.sin(this.t * 10) * 0.52;
+      // Animate flame
+      if (this.flameGroup) {
+        this.flameGroup.position.y = 2.68 + Math.sin(this.t * 8) * 0.06;
+        let mi = 0;
+        for (const c of this.flameGroup.children) {
+          if (!c.geometry) continue; // skip PointLight
+          c.scale.set(
+            0.75 + Math.sin(this.t * 13 + mi) * 0.28,
+            0.65 + Math.sin(this.t *  9 + mi * 1.7) * 0.38,
+            0.75 + Math.sin(this.t * 11 + mi * 2.3) * 0.25
+          );
+          mi++;
+        }
+      }
+      return;
+    }
+
+    // Respawn timer counts down always (even during reaction)
+    if (this.respawnTimer > 0) {
+      this.respawnTimer -= dt;
+      if (this.respawnTimer <= 0) {
+        this.respawnTimer = -1;
+        this.respawnWithPhone();
+        return;
+      }
+    }
+
+    // Reaction animation
+    if (this.reacting > 0) {
+      this.reacting -= dt;
+      this.headMesh.position.y = 1.86 + Math.abs(Math.sin(this.t * 7)) * 0.12;
+      this.exGroup.position.y = 1.9 + Math.abs(Math.sin(this.t * 5)) * 0.15;
+      if (this.reacting <= 0) {
+        this.reacting = 0;
+        this.exGroup.visible = false;
+        this.headMesh.position.y = 1.86;
+        if (this.device && this.device.broken) this.startIdle();
+      }
+      return;
+    }
+
+    // Idle non-AI behavior (device gone)
+    if (this.isIdle) {
+      this.updateIdleBehavior(dt);
+      return;
+    }
+
+    // ── Flee from player (respawned NPC holding new phone) ──
+    if (this.isRespawned && this.device && !this.device.broken) {
+      const dx = this.group.position.x - playerGroup.position.x;
+      const dz = this.group.position.z - playerGroup.position.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+
+      if (dist < 9) {
+        // Enter flee mode
+        if (!this.fleeMode) {
+          this.fleeMode = true;
+          this.exGroup.visible = true;
+          // Red scared eyes
+          this.eyeL.material.color.setHex(0xff2200);
+          this.eyeR.material.color.setHex(0xff2200);
+          this.excBar.material.color.setHex(0xff2200);
+          this.excDot.material.color.setHex(0xff2200);
+        }
+        const len = Math.max(dist, 0.01);
+        const fx = dx / len, fz = dz / len;
+        const spd = 4.8;
+        this.group.position.x = Math.max(-38, Math.min(38, this.group.position.x + fx * spd * dt));
+        this.group.position.z = Math.max(-38, Math.min(38, this.group.position.z + fz * spd * dt));
+        this.group.rotation.y = Math.atan2(fx, fz);
+        this.group.position.y = Math.abs(Math.sin(this.t * 11)) * 0.09;
+        // Fast run animation
+        this.legL.rotation.x =  Math.sin(this.t * 11) * 0.62;
+        this.legR.rotation.x = -Math.sin(this.t * 11) * 0.62;
+        this.armL.rotation.x = -Math.sin(this.t * 11) * 0.5;
+        this.armR.rotation.x =  Math.sin(this.t * 11) * 0.5;
+        // Phone bounces while fleeing
+        if (this.device) {
+          this.device.group.position.x = this.group.position.x + fx * 0.45;
+          this.device.group.position.y = this.group.position.y + 1.52 + Math.abs(Math.sin(this.t * 11)) * 0.1;
+          this.device.group.position.z = this.group.position.z + fz * 0.45;
+          this.device.group.rotation.z = Math.sin(this.t * 8) * 0.2;
+        }
+        return;
+      } else {
+        // Leave flee mode
+        if (this.fleeMode) {
+          this.fleeMode = false;
+          this.exGroup.visible = false;
+          this.eyeL.material.color.setHex(0x222222);
+          this.eyeR.material.color.setHex(0x222222);
+        }
+        this.updateWalk(dt);
+        return;
+      }
+    }
+
+    // Normal pedestrian walk (original NPCs)
+    if (this.type === 'pedestrian' && this.walkSpeed > 0) {
+      this.updateWalk(dt);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  PLAYER
+// ─────────────────────────────────────────────────────
+const playerGroup = new THREE.Group();
+
+const pBody = box(0.82, 1.08, 0.52, 0xcc3333);
+pBody.position.y = 1.1; playerGroup.add(pBody);
+
+const pHead = box(0.82, 0.72, 0.72, 0xdd4444);
+pHead.position.y = 1.94; playerGroup.add(pHead);
+
+const pVisor = box(0.56, 0.3, 0.06, 0x001a2a);
+pVisor.position.set(0, 1.96, 0.39); playerGroup.add(pVisor);
+
+const pEyeMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+const pEL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.02), pEyeMat);
+pEL.position.set(-0.12, 1.98, 0.415); playerGroup.add(pEL);
+const pER = pEL.clone(); pER.position.set(0.12, 1.98, 0.415); playerGroup.add(pER);
+
+const pAntenna = box(0.08, 0.52, 0.08, 0xff6666);
+pAntenna.position.set(0, 2.64, 0); playerGroup.add(pAntenna);
+const pAntBall = new THREE.Mesh(
+  new THREE.SphereGeometry(0.11, 6, 6),
+  new THREE.MeshBasicMaterial({ color: 0xff2222 })
+);
+pAntBall.position.set(0, 2.96, 0); playerGroup.add(pAntBall);
+
+const pArmMat = new THREE.MeshLambertMaterial({ color: 0xcc3333 });
+const pArmL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.9, 0.24), pArmMat);
+pArmL.position.set(-0.54, 1.12, 0); playerGroup.add(pArmL);
+const pArmR = pArmL.clone(); pArmR.position.set(0.54, 1.12, 0); playerGroup.add(pArmR);
+
+const pLegMat = new THREE.MeshLambertMaterial({ color: 0x993333 });
+const pLegL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.82, 0.3), pLegMat);
+pLegL.position.set(-0.2, 0.41, 0); playerGroup.add(pLegL);
+const pLegR = pLegL.clone(); pLegR.position.set(0.2, 0.41, 0); playerGroup.add(pLegR);
+
+// Hammer (right hand)
+const hammHandle = box(0.1, 0.62, 0.1, 0x777777);
+hammHandle.position.set(0.54, 0.58, 0.25); playerGroup.add(hammHandle);
+const hammHead = box(0.36, 0.18, 0.18, 0xaaaaaa, 0x444444, 0.2);
+hammHead.position.set(0.54, 0.93, 0.25); playerGroup.add(hammHead);
+
+// Player point light
+const pLight = new THREE.PointLight(0xff6666, 0.45, 6);
+pLight.position.set(0, 2, 0); playerGroup.add(pLight);
+
+playerGroup.position.set(0, 0, -24);
+scene.add(playerGroup);
+
+// Proximity ring on ground
+const ringMesh = new THREE.Mesh(
+  new THREE.RingGeometry(1.6, 1.95, 20),
+  new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0, side: THREE.DoubleSide })
+);
+ringMesh.rotation.x = -Math.PI / 2;
+ringMesh.position.y = 0.04;
+scene.add(ringMesh);
+
+// ─────────────────────────────────────────────────────
+//  AUDIO ENGINE  (Web Audio API — no external files)
+// ─────────────────────────────────────────────────────
+let _ac = null, _sfxBus = null, _bgmNormBus = null, _bgmChaseBus = null;
+let _bgmInterval = null;
+let _isChaseMusicOn = false;
+
+// Note frequency table (C-minor pentatonic + extras)
+const HZ = {
+  C2:65.41,  F2:87.31,   G2:98.00,  Bb2:116.54,
+  C3:130.81, Eb3:155.56, F3:174.61, G3:196.00,  Bb3:233.08,
+  C4:261.63, Eb4:311.13, F4:349.23, G4:392.00,  Bb4:466.16,
+  C5:523.25, Eb5:622.25, G5:783.99,
+};
+const NB = 60/88;   // sec/beat @ 88 BPM (normal)
+const CB = 60/152;  // sec/beat @ 152 BPM (chase)
+
+// ── Normal BGM: calm, melancholic village atmosphere ──
+const SEQ_N_MEL = [
+  [HZ.C4, 1,0.30],[0,1,0],         [HZ.G4,0.5,0.26],[HZ.F4,0.5,0.26],
+  [HZ.Eb4,1.5,0.28],[0,0.5,0],     [HZ.C4,1,0.25],  [0,1,0],
+  [HZ.Bb3,1,0.28],[HZ.C4,1,0.25],  [HZ.Eb4,0.5,0.27],[0,0.5,0],
+  [HZ.G3,1.5,0.30],[0,0.5,0],      [HZ.F3,1,0.25],  [0,1,0],
+];
+const SEQ_N_BASS = [
+  [HZ.C2,2,0.22],[HZ.Bb2,2,0.18],[HZ.G2,2,0.20],[HZ.F2,2,0.18],
+];
+
+// ── Chase BGM: tense, fast arpeggios ──
+const SEQ_C_MEL = [
+  [HZ.C5,0.25,0.40],[HZ.Eb5,0.25,0.40],[HZ.G5,0.25,0.36],[0,0.25,0],
+  [HZ.C5,0.25,0.40],[0,0.25,0],         [HZ.Bb4,0.25,0.36],[HZ.G4,0.25,0.33],
+  [HZ.F4,0.25,0.36],[HZ.G4,0.25,0.36],  [HZ.Bb4,0.5,0.38],[0,0.25,0],
+  [HZ.Eb4,0.25,0.36],[HZ.F4,0.5,0.36], [HZ.G4,0.25,0.38],[0,0.25,0],
+];
+const SEQ_C_BASS = [
+  [HZ.C3,0.25,0.32],[0,0.25,0],[HZ.C3,0.25,0.30],[0,0.25,0],
+  [HZ.G2,0.25,0.30],[0,0.25,0],[HZ.Bb2,0.5,0.28],[0,0.25,0],
+];
+
+// Sequencer state: independent time+index for each of 4 tracks
+const _sq = {
+  nm: {i:0,t:0},  // normal melody
+  nb: {i:0,t:0},  // normal bass
+  cm: {i:0,t:0},  // chase melody
+  cb: {i:0,t:0},  // chase bass
+};
+const LOOK = 0.28; // look-ahead seconds
+
+function _schedNote(hz, t0, dur, vol, bus, type = 'sine') {
+  if (!hz || !_ac || dur <= 0) return;
+  const o = _ac.createOscillator(), g = _ac.createGain();
+  o.connect(g); g.connect(bus);
+  o.type = type; o.frequency.value = hz;
+  const att = Math.min(0.022, dur * 0.1);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + att);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 0.82);
+  o.start(t0); o.stop(t0 + dur * 0.86);
+}
+
+function _advTrack(seq, tempo, bus, s, type) {
+  while (s.t < _ac.currentTime + LOOK) {
+    const [hz, beats, vol] = seq[s.i % seq.length];
+    _schedNote(hz, s.t, beats * tempo * 0.88, vol, bus, type);
+    s.t += beats * tempo;
+    s.i++;
+  }
+}
+
+function _bgmTick() {
+  if (!_ac) return;
+  _advTrack(SEQ_N_MEL,  NB, _bgmNormBus,  _sq.nm, 'triangle');
+  _advTrack(SEQ_N_BASS, NB, _bgmNormBus,  _sq.nb, 'sine');
+  _advTrack(SEQ_C_MEL,  CB, _bgmChaseBus, _sq.cm, 'sawtooth');
+  _advTrack(SEQ_C_BASS, CB, _bgmChaseBus, _sq.cb, 'square');
+}
+
+function initAudio() {
+  if (_ac) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  _ac = new AC();
+
+  _sfxBus = _ac.createGain();
+  _sfxBus.gain.value = 0.65;
+  _sfxBus.connect(_ac.destination);
+
+  const bgmMaster = _ac.createGain();
+  bgmMaster.gain.value = 0.24;
+  bgmMaster.connect(_ac.destination);
+
+  _bgmNormBus  = _ac.createGain(); _bgmNormBus.gain.value  = 1.0; _bgmNormBus.connect(bgmMaster);
+  _bgmChaseBus = _ac.createGain(); _bgmChaseBus.gain.value = 0.0; _bgmChaseBus.connect(bgmMaster);
+
+  const now = _ac.currentTime + 0.08;
+  _sq.nm.t = _sq.nb.t = _sq.cm.t = _sq.cb.t = now;
+
+  _bgmInterval = setInterval(_bgmTick, 75);
+}
+
+// Smooth crossfade between normal / chase BGM
+function setBgmChase(on) {
+  if (!_ac) return;
+  const t = _ac.currentTime, ramp = 1.2;
+  _bgmNormBus.gain.cancelScheduledValues(t);
+  _bgmChaseBus.gain.cancelScheduledValues(t);
+  _bgmNormBus.gain.setValueAtTime(_bgmNormBus.gain.value, t);
+  _bgmChaseBus.gain.setValueAtTime(_bgmChaseBus.gain.value, t);
+  _bgmNormBus.gain.linearRampToValueAtTime(on ? 0.0 : 1.0, t + ramp);
+  _bgmChaseBus.gain.linearRampToValueAtTime(on ? 1.0 : 0.0, t + ramp);
+}
+
+// ── SFX: device smash (noise burst + pitched impact) ──
+function sfxBreak(type = 'phone') {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  // White noise burst filtered per device size
+  const len = Math.floor(_ac.sampleRate * 0.18);
+  const buf = _ac.createBuffer(1, len, _ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const ns  = _ac.createBufferSource(); ns.buffer = buf;
+  const flt = _ac.createBiquadFilter();
+  flt.type = 'bandpass';
+  flt.frequency.value = ({ phone:3200, tablet:2400, laptop:1600, desktop:1100, server:480 })[type] ?? 2000;
+  flt.Q.value = 0.85;
+  const eg = _ac.createGain();
+  eg.gain.setValueAtTime(1.0, t);
+  eg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  ns.connect(flt); flt.connect(eg); eg.connect(_sfxBus);
+  ns.start(t); ns.stop(t + 0.2);
+  // Short pitched impact squeal
+  const pitch = ({ phone:900, tablet:660, laptop:420, desktop:290, server:75 })[type] ?? 400;
+  const o = _ac.createOscillator(), og = _ac.createGain();
+  o.type = 'square'; o.frequency.value = pitch;
+  o.frequency.exponentialRampToValueAtTime(pitch * 0.22, t + 0.14);
+  og.gain.setValueAtTime(0.42, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+  o.connect(og); og.connect(_sfxBus); o.start(t); o.stop(t + 0.16);
+}
+
+// ── SFX: phone pickup — ascending 3-note chime ──
+function sfxPickup() {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  [[0, 880, 0.18], [0.07, 1108, 0.18], [0.14, 1320, 0.22]].forEach(([dl, hz, vol]) => {
+    const o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t + dl);
+    g.gain.linearRampToValueAtTime(vol, t + dl + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dl + 0.19);
+    o.connect(g); g.connect(_sfxBus); o.start(t + dl); o.stop(t + dl + 0.21);
+  });
+}
+
+// ── SFX: cremation — whoosh + deep crackle ──
+function sfxCremate() {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  // Rising whoosh
+  const len = Math.floor(_ac.sampleRate * 0.42);
+  const buf = _ac.createBuffer(1, len, _ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const ns  = _ac.createBufferSource(); ns.buffer = buf;
+  const flt = _ac.createBiquadFilter();
+  flt.type = 'highpass';
+  flt.frequency.setValueAtTime(180, t);
+  flt.frequency.exponentialRampToValueAtTime(5500, t + 0.38);
+  const eg = _ac.createGain();
+  eg.gain.setValueAtTime(0.72, t);
+  eg.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+  ns.connect(flt); flt.connect(eg); eg.connect(_sfxBus); ns.start(t); ns.stop(t + 0.46);
+  // Low fire crackle
+  const o = _ac.createOscillator(), g = _ac.createGain();
+  o.type = 'sawtooth'; o.frequency.value = 55;
+  o.frequency.exponentialRampToValueAtTime(26, t + 0.32);
+  g.gain.setValueAtTime(0.32, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+  o.connect(g); g.connect(_sfxBus); o.start(t); o.stop(t + 0.36);
+}
+
+// ─────────────────────────────────────────────────────
+//  BERSERK & ENDING SYSTEM
+// ─────────────────────────────────────────────────────
+
+// Add a flame head-piece to an NPC
+function addNPCFlame(npc) {
+  const fg = new THREE.Group();
+  fg.position.set(0, 2.64, 0);
+
+  // Main flame (red-orange, tall)
+  const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0xff3300 }));
+  f1.position.y = 0.28; fg.add(f1);
+
+  // Left tongue (orange)
+  const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0xff7700 }));
+  f2.position.set(-0.1, 0.24, 0.05); fg.add(f2);
+
+  // Right tongue (yellow core)
+  const f3 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0xffcc00 }));
+  f3.position.set(0.1, 0.2, -0.06); fg.add(f3);
+
+  // Heat glow light
+  const fl = new THREE.PointLight(0xff5500, 1.6, 6);
+  fl.position.set(0, 0.45, 0); fg.add(fl);
+
+  npc.group.add(fg);
+  npc.flameGroup = fg;
+}
+
+// SFX: siren alarm + portal activation whoosh
+function sfxBerserk() {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  // Alternating siren
+  [0, 0.15, 0.30, 0.45, 0.60, 0.75].forEach((dl, i) => {
+    const hz = i % 2 === 0 ? 700 : 460;
+    const o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.42, t+dl); g.gain.exponentialRampToValueAtTime(0.001, t+dl+0.14);
+    o.connect(g); g.connect(_sfxBus); o.start(t+dl); o.stop(t+dl+0.15);
+  });
+  // Deep warning growl
+  const o2 = _ac.createOscillator(), g2 = _ac.createGain();
+  o2.type = 'square'; o2.frequency.value = 75;
+  g2.gain.setValueAtTime(0.38, t+0.9); g2.gain.exponentialRampToValueAtTime(0.001, t+1.8);
+  o2.connect(g2); g2.connect(_sfxBus); o2.start(t+0.9); o2.stop(t+1.85);
+  // Portal activation whoosh
+  const len = Math.floor(_ac.sampleRate * 0.7);
+  const buf = _ac.createBuffer(1, len, _ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * (i/len);
+  const ns = _ac.createBufferSource(); ns.buffer = buf;
+  const flt = _ac.createBiquadFilter(); flt.type = 'bandpass';
+  flt.frequency.setValueAtTime(400, t+1.0); flt.frequency.exponentialRampToValueAtTime(4000, t+1.7);
+  const eg = _ac.createGain(); eg.gain.setValueAtTime(0.65, t+1.0); eg.gain.exponentialRampToValueAtTime(0.001, t+1.75);
+  ns.connect(flt); flt.connect(eg); eg.connect(_sfxBus); ns.start(t+1.0); ns.stop(t+1.8);
+}
+
+// SFX: ascending digital escape sound
+function sfxEscape() {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  [[1046.5,0],[1318.5,0.1],[1567.98,0.2],[2093,0.32],[4186.01,0.46]].forEach(([hz,dl]) => {
+    const o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t+dl); g.gain.linearRampToValueAtTime(0.28, t+dl+0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t+dl+0.40);
+    o.connect(g); g.connect(_sfxBus); o.start(t+dl); o.stop(t+dl+0.42);
+  });
+  // Electronic suck-in
+  const o2 = _ac.createOscillator(), g2 = _ac.createGain();
+  o2.type = 'sawtooth'; o2.frequency.value = 180;
+  o2.frequency.exponentialRampToValueAtTime(9000, t+0.65);
+  g2.gain.setValueAtTime(0.22, t); g2.gain.exponentialRampToValueAtTime(0.001, t+0.68);
+  o2.connect(g2); g2.connect(_sfxBus); o2.start(t); o2.stop(t+0.7);
+}
+
+// Screen shake (CSS transform)
+function screenShake() {
+  const c = renderer.domElement; let n = 0;
+  const id = setInterval(() => {
+    c.style.transform = `translate(${(Math.random()-0.5)*10}px,${(Math.random()-0.5)*6}px)`;
+    if (++n > 14) { clearInterval(id); c.style.transform = 'none'; }
+  }, 45);
+}
+
+// Activate berserk: 37 cremations threshold reached
+function activateBerserkMode() {
+  berserkMode = true;
+
+  // All NPCs catch fire and chase player
+  for (const n of allNPCs) {
+    n.isBerserk = true;
+    n.fleeMode  = false;  // override flee with berserk
+    n.exGroup.visible = true;
+    n.excBar.material.color.setHex(0xff1100);
+    n.excDot.material.color.setHex(0xff1100);
+    n.eyeL.material.color.setHex(0xff0000);
+    n.eyeR.material.color.setHex(0xff0000);
+    addNPCFlame(n);
+  }
+
+  // Light up the escape portal dramatically
+  if (escapePortal) {
+    escapePortal.active = true;
+    escapePortal.light.intensity = 3.5;
+    escapePortal.portalMesh.material.emissive.setHex(0x003355);
+    escapePortal.portalMesh.material.emissiveIntensity = 0.8;
+    escapePortal.scanLines.forEach(sl => { sl.material.opacity = 0.5; });
+    spawnFlash(new THREE.Vector3(escapePortal.cx, 5, escapePortal.cz), 0x00aaff);
+    for (let i = 0; i < 4; i++) {
+      setTimeout(() => spawnParticles(
+        new THREE.Vector3(escapePortal.cx + (Math.random()-0.5)*3, 3 + Math.random()*2, escapePortal.cz),
+        20), i * 180);
+    }
+  }
+
+  document.getElementById('berserkAlert').style.display = 'block';
+  showFlash('🔥 AI 역습! 탈출하라!');
+  screenShake();
+  sfxBerserk();
+  // Force chase BGM
+  _isChaseMusicOn = true;
+  setBgmChase(true);
+}
+
+// Player reaches escape portal → game ends (success)
+function triggerSuccess() {
+  gameWon = true;
+  document.getElementById('berserkAlert').style.display = 'none';
+
+  const elapsed = Math.floor((Date.now() - gameStartTime) / 1000);
+  const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const ss = String(elapsed % 60).padStart(2, '0');
+
+  document.getElementById('successTime').textContent  = `⏱ ${mm}분 ${ss}초`;
+  document.getElementById('successScore').textContent = 'Score: ' + score;
+  document.getElementById('successScreen').style.display = 'flex';
+
+  sfxEscape();
+
+  // Particle burst at portal
+  for (let i = 0; i < 8; i++) {
+    setTimeout(() => spawnParticles(
+      new THREE.Vector3(escapePortal.cx, 3 + Math.random()*3, escapePortal.cz), 35
+    ), i * 180);
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  EVOLUTION SYSTEM
+// ─────────────────────────────────────────────────────
+
+// Fanfare SFX — ascending notes, more dramatic per level
+function sfxEvolve(level) {
+  if (!_ac) return;
+  const t = _ac.currentTime;
+  const seqs = [
+    [[523.25,0],[659.26,0.10],[783.99,0.20],[1046.5,0.30]],                              // Lv1
+    [[392,0],[523.25,0.09],[659.26,0.18],[880,0.27],[1046.5,0.37]],                      // Lv2
+    [[261.63,0],[392,0.07],[523.25,0.14],[659.26,0.21],[880,0.29],[1046.5,0.37],[1318.5,0.46]], // Lv3
+  ];
+  const seq = seqs[level - 1]; if (!seq) return;
+  const types = ['sine','sine','triangle'];
+  seq.forEach(([hz, dl]) => {
+    const o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = types[level - 1]; o.frequency.value = hz;
+    const st = t + dl;
+    g.gain.setValueAtTime(0, st);
+    g.gain.linearRampToValueAtTime(0.38 - dl * 0.05, st + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.48);
+    o.connect(g); g.connect(_sfxBus); o.start(st); o.stop(st + 0.52);
+    // Sub-octave harmony
+    const oh = _ac.createOscillator(), gh = _ac.createGain();
+    oh.type = 'sine'; oh.frequency.value = hz * 0.5;
+    gh.gain.setValueAtTime(0, st); gh.gain.linearRampToValueAtTime(0.12, st+0.018);
+    gh.gain.exponentialRampToValueAtTime(0.0001, st+0.42);
+    oh.connect(gh); gh.connect(_sfxBus); oh.start(st); oh.stop(st+0.44);
+  });
+}
+
+// Show the big on-screen evolution banner
+function showEvolveBanner(line1, line2, color) {
+  const el  = document.getElementById('evolveBanner');
+  const l1  = document.getElementById('evolveLine1');
+  const l2  = document.getElementById('evolveLine2');
+  l1.textContent = line1; l2.textContent = line2;
+  el.style.color = color;
+  el.style.textShadow = `0 0 28px ${color}, 0 0 55px ${color}88`;
+  el.style.display = 'block';
+  el.style.animation = 'none';
+  void el.offsetWidth;  // reflow to restart animation
+  el.style.animation = 'evolveIn 0.65s cubic-bezier(0.175,0.885,0.32,1.275) forwards';
+  clearTimeout(el._fadeTimer);
+  el._fadeTimer = setTimeout(() => {
+    el.style.animation = 'evolveFadeOut 0.75s ease forwards';
+    setTimeout(() => { el.style.display = 'none'; }, 750);
+  }, 2800);
+}
+
+// Apply visual upgrade to player character
+function triggerEvolution(level) {
+  // Remove all parts added by previous evolution
+  (playerGroup.userData.evoParts || []).forEach(m => playerGroup.remove(m));
+  playerGroup.userData.evoParts = [];
+  playerGroup.userData.evoRing  = null;
+  playerGroup.userData.wingL    = null;
+  playerGroup.userData.wingR    = null;
+  playerGroup.userData.orbitRing = null;
+
+  const parts = playerGroup.userData.evoParts;
+  function addPart(m) { playerGroup.add(m); parts.push(m); return m; }
+
+  // ── Scale & speed ──
+  playerGroup.scale.setScalar([1, 1.12, 1.28, 1.44][level]);
+  pState.speed = [6.5, 7.5, 8.8, 10.2][level];
+
+  if (level === 1) {
+    // ──────── 각성 (Awakening) ────────
+    pBody.material.color.setHex(0xff4400);
+    pHead.material.color.setHex(0xff4400);
+    pArmMat.color.setHex(0xdd3300);
+    pLegMat.color.setHex(0xcc2200);
+    hammHead.material.color.setHex(0xddaa00);
+    hammHead.material.emissive.setHex(0x886600); hammHead.material.emissiveIntensity = 0.5;
+    hammHandle.material.color.setHex(0x886633);
+    pEyeMat.color.setHex(0xffaa00);
+    pAntenna.material.color.setHex(0xff6600);
+    pAntBall.material.color.setHex(0xff8800);
+    pLight.color.setHex(0xff8800); pLight.intensity = 0.65; pLight.distance = 7;
+
+    // Shoulder armour
+    const shMat = new THREE.MeshLambertMaterial({ color:0xcc6600, emissive:new THREE.Color(0x442200), emissiveIntensity:0.4 });
+    const shL = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.26, 0.56), shMat);
+    shL.position.set(-0.65, 1.52, 0); addPart(shL);
+    const shR = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.26, 0.56), shMat.clone());
+    shR.position.set( 0.65, 1.52, 0); addPart(shR);
+
+    // Rotating ground aura ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.0, 1.28, 36),
+      new THREE.MeshBasicMaterial({ color:0xff8800, transparent:true, opacity:0.55, side:THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; addPart(ring);
+    playerGroup.userData.evoRing = ring;
+
+  } else if (level === 2) {
+    // ──────── 파워 서지 (Power Surge) ────────
+    pBody.material.color.setHex(0x9900cc);
+    pBody.material.emissive.setHex(0x330044); pBody.material.emissiveIntensity = 0.3;
+    pHead.material.color.setHex(0x9900cc);
+    pHead.material.emissive.setHex(0x330044); pHead.material.emissiveIntensity = 0.3;
+    pArmMat.color.setHex(0x7700aa);
+    pLegMat.color.setHex(0x5500aa);
+    pEyeMat.color.setHex(0xff44ff);
+    pAntenna.material.color.setHex(0xcc00ff);
+    pAntBall.material.color.setHex(0xff44ff);
+    pLight.color.setHex(0xcc00ff); pLight.intensity = 0.9; pLight.distance = 9;
+
+    // Energy wings (back, emissive purple)
+    const wMat = new THREE.MeshLambertMaterial({ color:0xcc00ff, emissive:new THREE.Color(0x660088), emissiveIntensity:0.75 });
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 0.85), wMat);
+    wingL.position.set(-1.08, 1.3, -0.2); wingL.rotation.y = 0.32; addPart(wingL);
+    const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 0.85), wMat.clone());
+    wingR.position.set( 1.08, 1.3, -0.2); wingR.rotation.y =-0.32; addPart(wingR);
+    playerGroup.userData.wingL = wingL;
+    playerGroup.userData.wingR = wingR;
+
+    // Purple crown spikes
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const sp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.36, 0.12),
+        new THREE.MeshLambertMaterial({ color:0xcc00ff, emissive:new THREE.Color(0x880099), emissiveIntensity:0.65 })
+      );
+      sp.position.set(Math.sin(a)*0.36, 2.44, Math.cos(a)*0.36); addPart(sp);
+    }
+
+  } else if (level === 3) {
+    // ──────── 완전 진화 (Transcendence) ────────
+    pBody.material.color.setHex(0x0e0a00);
+    pBody.material.emissive.setHex(0xcc9900); pBody.material.emissiveIntensity = 0.55;
+    pHead.material.color.setHex(0x0e0a00);
+    pHead.material.emissive.setHex(0xcc9900); pHead.material.emissiveIntensity = 0.55;
+    pArmMat.color.setHex(0x3a2000);
+    pLegMat.color.setHex(0x2a1800);
+    pVisor.material.color.setHex(0xcc9900);
+    pVisor.material.emissive.setHex(0xaa7700); pVisor.material.emissiveIntensity = 0.6;
+    hammHead.material.color.setHex(0xffcc00);
+    hammHead.material.emissive.setHex(0xcc9900); hammHead.material.emissiveIntensity = 0.7;
+    pEyeMat.color.setHex(0xffdd00);
+    pAntenna.material.color.setHex(0xffcc00);
+    pAntBall.material.color.setHex(0xffdd00);
+    pLight.color.setHex(0xffcc00); pLight.intensity = 1.4; pLight.distance = 12;
+
+    // Spinning orbit ring (tilted for visibility from top camera)
+    const orb = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.38, 44),
+      new THREE.MeshBasicMaterial({ color:0xffcc00, transparent:true, opacity:0.82, side:THREE.DoubleSide })
+    );
+    orb.rotation.x = 1.05; orb.position.y = 1.25; addPart(orb);
+    playerGroup.userData.orbitRing = orb;
+
+    // Golden crown spikes (6, taller)
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const sp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.5, 0.13),
+        new THREE.MeshLambertMaterial({ color:0xcc9900, emissive:new THREE.Color(0xffcc00), emissiveIntensity:0.75 })
+      );
+      sp.position.set(Math.sin(a)*0.38, 2.56, Math.cos(a)*0.38); addPart(sp);
+    }
+
+    // Extra golden aura light
+    const aura = new THREE.PointLight(0xffcc00, 1.6, 14);
+    aura.position.set(0, 1.5, 0); addPart(aura);
+  }
+
+  // ── Banner + SFX + particles ──
+  const info = [
+    null,
+    { l1:'⚡ EVOLUTION I',   l2:'각성 — Awakening',         c:'#ff8800' },
+    { l1:'💫 EVOLUTION II',  l2:'파워 서지 — Power Surge',   c:'#cc44ff' },
+    { l1:'🌟 EVOLUTION III', l2:'완전 진화 — Transcendence', c:'#ffcc00' },
+  ][level];
+  if (info) showEvolveBanner(info.l1, info.l2, info.c);
+
+  sfxEvolve(level);
+
+  // Particle burst (6 waves)
+  for (let i = 0; i < 6; i++) {
+    setTimeout(() => spawnParticles(
+      new THREE.Vector3(playerGroup.position.x, 1.5, playerGroup.position.z), 30
+    ), i * 130);
+  }
+
+  // HUD badge color
+  const evoEl = document.getElementById('evoVal');
+  evoEl.className = 'hval evo-lv' + level;
+  const lvText = level === 3 ? 'MAX ✨' : 'Lv. ' + level;
+  evoEl.textContent = lvText;
+}
+
+// ─────────────────────────────────────────────────────
+//  GAME INIT
+// ─────────────────────────────────────────────────────
+function initGame() {
+  // Street pedestrians (5) with phones
+  const pedZs = [-30, -24, -27, -32, -22];
+  const pedXs = [-28, -14, 0, 14, 26];
+  for (let i = 0; i < 5; i++) {
+    const phone = new Device3D('phone', pedXs[i] + 0.5, 1.52, pedZs[i]);
+    const npc = new NPC3D('pedestrian', pedXs[i], pedZs[i], i);
+    npc.device = phone; phone.owner = npc;
+    npc.walkSpeed = 1.5 + Math.random() * 0.8;
+    npc.walkDir = i % 2 === 0 ? 1 : -1;
+    allDevices.push(phone); allNPCs.push(npc);
+  }
+
+  // School students (4) with laptops
+  const stuPos = [[-30,-4],[-24,-4],[-30,4],[-24,4]];
+  stuPos.forEach(([x,z], i) => {
+    const laptop = new Device3D('laptop', x, 1.05, z + 1.2);
+    laptop.group.rotation.y = Math.PI;
+    const npc = new NPC3D('student', x, z, i);
+    npc.group.rotation.y = Math.PI;
+    npc.device = laptop; laptop.owner = npc;
+    allDevices.push(laptop); allNPCs.push(npc);
+  });
+
+  // School tablet student
+  {
+    const tab = new Device3D('tablet', -18, 1.52, -6);
+    tab.group.rotation.y = 0.6;
+    const npc = new NPC3D('student', -18, -6, 0);
+    npc.group.rotation.y = -0.5;
+    npc.device = tab; tab.owner = npc;
+    allDevices.push(tab); allNPCs.push(npc);
+  }
+
+  // Office workers (4) with desktops
+  const wrkPos = [[20,-4],[26,-4],[20,4],[26,4]];
+  wrkPos.forEach(([x,z], i) => {
+    const desk = new Device3D('desktop', x, 1.18, z + 1.1);
+    desk.group.rotation.y = Math.PI;
+    const npc = new NPC3D('worker', x, z, i);
+    npc.group.rotation.y = Math.PI;
+    npc.device = desk; desk.owner = npc;
+    allDevices.push(desk); allNPCs.push(npc);
+  });
+
+  // Plaza bench tablet users (2)
+  [[-5,14],[5,14]].forEach(([x,z], i) => {
+    const tab = new Device3D('tablet', x, 1.5, z + 0.3);
+    tab.group.rotation.y = i === 0 ? 0.3 : -0.3;
+    const npc = new NPC3D('pedestrian', x, z, i);
+    npc.group.rotation.y = i === 0 ? -0.4 : Math.PI + 0.4;
+    npc.device = tab; tab.owner = npc;
+    allDevices.push(tab); allNPCs.push(npc);
+  });
+
+  // Central AI Server (boss)
+  const srv = new Device3D('server', 0, 1.7, 4);
+  srv.group.rotation.y = 0;
+  allDevices.push(srv);
+
+  fixedTotalDevices = allDevices.length; // only original devices count for win
+  updateHUD();
+}
+
+// ─────────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────────
+const keys = {};
+let justPressed = {};
+window.addEventListener('keydown', e => {
+  initAudio(); // first keypress starts audio (browser autoplay policy)
+  if (!gameStartTime) gameStartTime = Date.now(); // start game timer on first keypress
+  if (!keys[e.code]) justPressed[e.code] = true;
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyZ'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ─────────────────────────────────────────────────────
+//  GAME LOGIC
+// ─────────────────────────────────────────────────────
+const ZONE_NAMES = z => {
+  if (z < -14) return 'STREET';
+  const x = playerGroup.position.x;
+  if (x < -8) return 'SCHOOL';
+  if (x > 8) return 'OFFICE';
+  return 'CENTRAL PLAZA';
+};
+
+const FLASH_WORDS = ['Smashed!','Disconnected!','Offline!','Freed!','Silenced!','AI Gone!','Destroyed!'];
+let flashTimer = 0;
+
+function showFlash(txt) {
+  const el = document.getElementById('flashMsg');
+  el.textContent = txt; el.style.display = 'block'; el.style.opacity = '1';
+  flashTimer = 1.5;
+}
+
+// ─────────────────────────────────────────────────────
+//  PHONE CHAIN & CREMATION HELPERS
+// ─────────────────────────────────────────────────────
+
+// Record player's path so chain phones can follow it
+function recordPlayerHistory() {
+  const dx = playerGroup.position.x - _phLastX;
+  const dz = playerGroup.position.z - _phLastZ;
+  if (Math.sqrt(dx*dx + dz*dz) >= PH_STEP) {
+    playerPosHistory.unshift({ x: playerGroup.position.x, z: playerGroup.position.z });
+    _phLastX = playerGroup.position.x;
+    _phLastZ = playerGroup.position.z;
+    const maxLen = Math.max(20, pickedPhones.length * PH_GAP + PH_GAP + 30);
+    if (playerPosHistory.length > maxLen) playerPosHistory.length = maxLen;
+  }
+}
+
+// Position each chain phone along the recorded path (snake-like)
+function updatePhoneChain(dt) {
+  if (pickedPhones.length === 0) return;
+  pickedPhones.forEach((phone, i) => {
+    const histIdx = Math.min((i + 1) * PH_GAP, playerPosHistory.length - 1);
+    if (playerPosHistory.length > 0) {
+      const hp = playerPosHistory[histIdx] || playerPosHistory[playerPosHistory.length - 1];
+      phone.group.position.x += (hp.x - phone.group.position.x) * Math.min(1, dt * 9);
+      phone.group.position.z += (hp.z - phone.group.position.z) * Math.min(1, dt * 9);
+    }
+    // Hover + gentle bob
+    phone.group.position.y = 0.58 + 0.2 * Math.sin(pState.t * 3.5 + i * 1.4);
+    // Slow spin so the phone is clearly visible
+    phone.group.rotation.y = pState.t * 1.8 + i * 0.9;
+    phone.group.rotation.x = Math.sin(pState.t * 2.2 + i) * 0.28;
+    phone.group.rotation.z = Math.cos(pState.t * 1.6 + i) * 0.22;
+  });
+}
+
+// Launch one phone from chain toward the crematorium (arc + spin)
+function startCremation() {
+  if (pickedPhones.length === 0 || !crematorium) return;
+  const phone = pickedPhones.shift();   // front of chain goes first
+  crematingPhones.push({
+    phone,
+    t: 0,
+    duration: 0.52,
+    startPos: phone.group.position.clone(),
+    targetPos: crematorium.pos.clone()
+  });
+}
+
+// Animate phones flying into the crematorium
+function updateCremating(dt) {
+  for (let i = crematingPhones.length - 1; i >= 0; i--) {
+    const c = crematingPhones[i];
+    c.t += dt;
+    const prog = Math.min(c.t / c.duration, 1);
+    const ease = 1 - Math.pow(1 - prog, 3);   // ease-out cubic
+    c.phone.group.position.x = c.startPos.x + (c.targetPos.x - c.startPos.x) * ease;
+    c.phone.group.position.z = c.startPos.z + (c.targetPos.z - c.startPos.z) * ease;
+    c.phone.group.position.y = c.startPos.y
+      + Math.sin(prog * Math.PI) * 4.0
+      + (c.targetPos.y - c.startPos.y) * ease;
+    c.phone.group.rotation.z += dt * 14;
+    c.phone.group.rotation.x += dt * 10;
+    if (prog >= 1) {
+      // Arrived — burst of fire particles + flash + sound
+      spawnParticles(c.targetPos.clone(), 18);
+      spawnFlash(c.targetPos.clone(), 0xff5500);
+      sfxCremate();
+      scene.remove(c.phone.group);
+      crematingPhones.splice(i, 1);
+      score += 3;
+      // ── Evolution check ──
+      crematedTotal++;
+      const newLevel = Math.min(3, Math.floor(crematedTotal / 10));
+      if (newLevel > evolutionLevel) {
+        evolutionLevel = newLevel;
+        triggerEvolution(evolutionLevel);
+      }
+      // ── Berserk trigger at 37 cremations ──
+      if (crematedTotal === 37 && !berserkMode) activateBerserkMode();
+      updateHUD();
+    }
+  }
+}
+
+// Chimney smoke (upward-drifting particles from tall chimney)
+let _smokeTimer = 0;
+function updateChimneySmoke(dt) {
+  if (!crematorium) return;
+  _smokeTimer -= dt;
+  if (_smokeTimer > 0) return;
+  _smokeTimer = 0.35 + Math.random() * 0.3;
+  const s = 0.18 + Math.random() * 0.14;
+  const sm = new THREE.Mesh(
+    new THREE.BoxGeometry(s, s, s),
+    new THREE.MeshBasicMaterial({ color: 0x555550, transparent: true, opacity: 0.55 })
+  );
+  sm.position.set(
+    crematorium.cx + (-0.88) + (Math.random() - 0.5) * 0.4,
+    9.2 + Math.random() * 0.4,
+    crematorium.cz + (-0.75) + (Math.random() - 0.5) * 0.3
+  );
+  scene.add(sm);
+  particles.push({
+    m: sm,
+    vel: new THREE.Vector3((Math.random()-0.5)*0.4, 0.9 + Math.random()*0.5, (Math.random()-0.5)*0.3),
+    life: 1,
+    decay: 0.006 + Math.random() * 0.005
+  });
+}
+
+const pState = { speed: 6.5, t: 0, moving: false, attacking: 0 };
+
+function update(dt) {
+  if (gameWon) return;
+  pState.t += dt;
+
+  // Movement
+  let dx = 0, dz = 0;
+  if (keys['KeyA'] || keys['ArrowLeft'])  dx -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+  if (keys['KeyW'] || keys['ArrowUp'])    dz -= 1;
+  if (keys['KeyS'] || keys['ArrowDown'])  dz += 1;
+  if (dx && dz) { dx *= 0.707; dz *= 0.707; }
+
+  pState.moving = dx !== 0 || dz !== 0;
+
+  playerGroup.position.x = Math.max(-38, Math.min(38, playerGroup.position.x + dx * pState.speed * dt));
+  playerGroup.position.z = Math.max(-38, Math.min(38, playerGroup.position.z + dz * pState.speed * dt));
+
+  // Record movement path for the phone chain
+  recordPlayerHistory();
+
+  if (pState.moving) {
+    playerGroup.rotation.y = Math.atan2(dx, dz);
+    pLegL.position.y = 0.41 + Math.sin(pState.t * 8) * 0.22;
+    pLegR.position.y = 0.41 - Math.sin(pState.t * 8) * 0.22;
+    pArmL.rotation.x = Math.sin(pState.t * 8) * 0.35;
+    pArmR.rotation.x = -Math.sin(pState.t * 8) * 0.35;
+    playerGroup.position.y = Math.abs(Math.sin(pState.t * 8)) * 0.07;
+  } else {
+    playerGroup.position.y = 0;
+  }
+
+  // Attack animation
+  if (pState.attacking > 0) {
+    pState.attacking -= dt;
+    pArmR.rotation.x = Math.sin((1 - pState.attacking / 0.35) * Math.PI) * -1.4;
+    hammHead.position.z = 0.25 + Math.sin((1 - pState.attacking / 0.35) * Math.PI) * 0.3;
+  } else if (!pState.moving) {
+    pArmR.rotation.x = 0;
+    hammHead.position.z = 0.25;
+  }
+
+  // Antenna blink
+  pAntBall.material.color.setHex(Math.floor(pState.t * 2) % 2 === 0 ? 0xff2222 : 0xff9988);
+
+  // Find nearby device
+  nearDevice = null;
+  let best = 3.8;
+  for (const d of allDevices) {
+    if (d.broken) continue;
+    const dist = Math.sqrt((playerGroup.position.x - d.cx) ** 2 + (playerGroup.position.z - d.cz) ** 2);
+    if (dist < best) { best = dist; nearDevice = d; }
+  }
+
+  document.getElementById('actPrompt').style.display = nearDevice ? 'block' : 'none';
+
+  // Proximity ring
+  if (nearDevice) {
+    ringMesh.position.x = nearDevice.cx;
+    ringMesh.position.z = nearDevice.cz;
+    ringMesh.material.opacity = 0.4 + 0.35 * Math.sin(pState.t * 6);
+  } else {
+    ringMesh.material.opacity = 0;
+  }
+
+  // Break action (SPACE)
+  if (justPressed['Space'] && nearDevice) {
+    pState.attacking = 0.35;
+    if (nearDevice.break()) {
+      sfxBreak(nearDevice.type);
+      score += nearDevice.def.score;
+      showFlash(FLASH_WORDS[Math.floor(Math.random() * FLASH_WORDS.length)]);
+      updateHUD();
+      // Win only when all ORIGINAL devices are gone (respawned phones don't count)
+      const origBroken = allDevices.slice(0, fixedTotalDevices).filter(d => d.broken).length;
+      if (origBroken >= fixedTotalDevices && !gameWon) triggerWin();
+    }
+  }
+
+  // ── Z action: pick up broken phone OR incinerate at crematorium ──
+  // Detect nearest broken phone on the ground (not yet picked up)
+  let nearPickup = null;
+  let bestPickup = 3.8;
+  for (const d of allDevices) {
+    if (!d.broken || d.falling || d.pickedUp) continue;
+    const dist = Math.sqrt((playerGroup.position.x - d.cx)**2 + (playerGroup.position.z - d.cz)**2);
+    if (dist < bestPickup) { bestPickup = dist; nearPickup = d; }
+  }
+
+  // Detect crematorium proximity
+  let nearCrem = false;
+  if (crematorium) {
+    const cd = Math.sqrt(
+      (playerGroup.position.x - crematorium.cx)**2 +
+      (playerGroup.position.z - crematorium.cz)**2
+    );
+    nearCrem = cd < crematorium.RADIUS;
+    // Pulse the proximity ring when player is near with phones
+    crematorium.proxRing.material.opacity = nearCrem && pickedPhones.length > 0
+      ? 0.22 + 0.14 * Math.sin(pState.t * 7)
+      : 0.07 + 0.04 * Math.sin(pState.t * 2.5);
+  }
+
+  // Detect escape portal proximity (auto-enters on contact)
+  let nearPortal = false;
+  if (berserkMode && escapePortal && escapePortal.active && !gameWon) {
+    const pd = Math.sqrt(
+      (playerGroup.position.x - escapePortal.cx) ** 2 +
+      (playerGroup.position.z - escapePortal.cz) ** 2
+    );
+    nearPortal = pd < escapePortal.RADIUS;
+    if (nearPortal) triggerSuccess();
+  }
+
+  // Z / portal prompt text
+  const zPromptEl = document.getElementById('actPromptZ');
+  if (nearPortal) {
+    zPromptEl.textContent = '🌀 AI 메인프레임 진입 중...';
+    zPromptEl.style.display = 'block';
+  } else if (nearCrem && pickedPhones.length > 0) {
+    zPromptEl.textContent = `[ Z ] 🔥 Incinerate (${pickedPhones.length} left)`;
+    zPromptEl.style.display = 'block';
+  } else if (nearPickup) {
+    zPromptEl.textContent = '[ Z ] 📱 Pick Up Phone';
+    zPromptEl.style.display = 'block';
+  } else {
+    zPromptEl.style.display = 'none';
+  }
+
+  // Z key action
+  if (justPressed['KeyZ']) {
+    if (nearCrem && pickedPhones.length > 0) {
+      startCremation();   // launch one phone into furnace
+    } else if (nearPickup) {
+      nearPickup.pickedUp = true;
+      pickedPhones.push(nearPickup);
+      // Reset broken phone orientation so it floats nicely in chain
+      nearPickup.group.rotation.set(0, 0, 0);
+      spawnParticles(nearPickup.group.position.clone(), 6);
+      sfxPickup();
+      updateHUD();
+    }
+  }
+
+  // NPCs
+  for (const n of allNPCs) n.update(dt);
+  // Devices
+  for (const d of allDevices) d.update(dt);
+  // Particles
+  updateParticles(dt);
+  updateFlashes(dt);
+  // Phone chain + cremation
+  updatePhoneChain(dt);
+  updateCremating(dt);
+  updateChimneySmoke(dt);
+
+  // Flash
+  if (flashTimer > 0) {
+    flashTimer -= dt;
+    const a = Math.min(1, flashTimer / 0.25);
+    const el = document.getElementById('flashMsg');
+    el.style.opacity = a.toFixed(2);
+    if (flashTimer <= 0) el.style.display = 'none';
+  }
+
+  document.getElementById('zoneLbl').textContent = ZONE_NAMES(playerGroup.position.z);
+
+  // Chase music: fade in during berserk or when any NPC is fleeing
+  const _shouldChase = berserkMode || allNPCs.some(n => n.fleeMode);
+  if (_shouldChase !== _isChaseMusicOn) {
+    _isChaseMusicOn = _shouldChase;
+    setBgmChase(_isChaseMusicOn);
+  }
+
+  justPressed = {};
+}
+
+function updateCamera(dt) {
+  const targetX = playerGroup.position.x;
+  const targetY = playerGroup.position.y;
+  const targetZ = playerGroup.position.z;
+  camera.position.x += (targetX - camera.position.x + 0) * 0.1;
+  camera.position.y += (targetY + 14 - camera.position.y) * 0.08;
+  camera.position.z += (targetZ + 11 - camera.position.z) * 0.1;
+  camera.lookAt(targetX, targetY + 0.8, targetZ);
+}
+
+function updateHUD() {
+  const origBroken = fixedTotalDevices > 0
+    ? allDevices.slice(0, fixedTotalDevices).filter(d => d.broken).length
+    : 0;
+  document.getElementById('scoreVal').textContent = score;
+  document.getElementById('devicesVal').textContent = origBroken + ' / ' + fixedTotalDevices;
+  document.getElementById('collectedVal').textContent = pickedPhones.length;
+  const pct = fixedTotalDevices > 0 ? Math.round(origBroken / fixedTotalDevices * 100) : 0;
+  document.getElementById('reliefFill').style.width = pct + '%';
+  document.getElementById('reliefPct').textContent = pct + '%';
+  // Evolution progress
+  const evoEl   = document.getElementById('evoVal');
+  const evoProg = document.getElementById('evoProg');
+  evoEl.className = 'hval evo-lv' + evolutionLevel;
+  if (evolutionLevel < 3) {
+    const nextAt = (evolutionLevel + 1) * 10;
+    evoEl.textContent  = 'Lv. ' + evolutionLevel;
+    evoProg.textContent = '🔥 ' + crematedTotal + ' / ' + nextAt;
+  } else {
+    evoEl.textContent   = 'MAX ✨';
+    evoProg.textContent = '🔥 ' + crematedTotal + ' burned';
+  }
+}
+
+function triggerWin() {
+  gameWon = true;
+  document.getElementById('finalScore').textContent = 'Final Score: ' + score;
+  document.getElementById('winScreen').style.display = 'flex';
+  serverGlow.color.setHex(0x00ff88);
+  serverGlow.intensity = 4;
+  // Celebration particles
+  for (let i = 0; i < 5; i++) {
+    setTimeout(() => spawnParticles(new THREE.Vector3((Math.random()-0.5)*20, 3, (Math.random()-0.5)*20), 30), i * 300);
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  AMBIENT FLOATING DATA BITS (atmosphere)
+// ─────────────────────────────────────────────────────
+const dataBits = [];
+for (let i = 0; i < 30; i++) {
+  const s = 0.06 + Math.random() * 0.1;
+  const mb = new THREE.Mesh(
+    new THREE.BoxGeometry(s, s, s),
+    new THREE.MeshBasicMaterial({ color: Math.random() > 0.5 ? 0x00ffff : 0x0055ff, transparent: true, opacity: 0.5 })
+  );
+  mb.position.set(
+    (Math.random() - 0.5) * 70,
+    1 + Math.random() * 6,
+    (Math.random() - 0.5) * 70
+  );
+  dataBits.push({ m: mb, speed: 0.3 + Math.random() * 0.6, phase: Math.random() * Math.PI * 2, baseY: mb.position.y });
+  scene.add(mb);
+}
+
+// ─────────────────────────────────────────────────────
+//  MAIN LOOP
+// ─────────────────────────────────────────────────────
+let lastTime = 0;
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((ts - lastTime) / 1000, 0.05);
+  lastTime = ts;
+
+  // Animate data bits
+  dataBits.forEach((b, i) => {
+    b.m.position.y = b.baseY + Math.sin(ts * 0.001 * b.speed + b.phase) * 0.4;
+    b.m.rotation.y += dt * b.speed;
+    b.m.rotation.x += dt * b.speed * 0.5;
+    if (!gameWon) b.m.material.opacity = 0.2 + 0.3 * Math.sin(ts * 0.002 + b.phase);
+  });
+
+  // Server glow pulse
+  if (!gameWon) serverGlow.intensity = 0.9 + 0.5 * Math.sin(ts * 0.0025);
+
+  // Crematorium fire flicker
+  if (crematorium) {
+    crematorium.light.intensity = 1.8
+      + Math.sin(ts * 0.0071) * 0.45
+      + Math.sin(ts * 0.0193) * 0.25
+      + (Math.random() * 0.25);   // random flicker
+  }
+
+  update(dt);
+  updateCamera(dt);
+
+  // ── Evolution part animations ──
+  if (evolutionLevel >= 1 && playerGroup.userData.evoRing) {
+    playerGroup.userData.evoRing.rotation.z += dt * 1.6;
+    playerGroup.userData.evoRing.material.opacity = 0.38 + 0.22 * Math.sin(pState.t * 3.5);
+  }
+  if (evolutionLevel >= 2) {
+    const wL = playerGroup.userData.wingL, wR = playerGroup.userData.wingR;
+    if (wL && wR) {
+      const flap = Math.sin(pState.t * 4.5) * 0.22;
+      wL.rotation.z =  0.32 + flap;
+      wR.rotation.z = -0.32 - flap;
+      wL.position.y = wR.position.y = 1.3 + Math.sin(pState.t * 4.5) * 0.04;
+    }
+  }
+  if (evolutionLevel >= 3 && playerGroup.userData.orbitRing) {
+    playerGroup.userData.orbitRing.rotation.y += dt * 2.4;
+    playerGroup.userData.orbitRing.material.opacity = 0.68 + 0.28 * Math.sin(pState.t * 5.5);
+  }
+
+  // ── Portal animations (berserk active) ──
+  if (escapePortal && escapePortal.active) {
+    escapePortal.scanLines.forEach((sl, i) => {
+      sl.position.y += dt * 2.8;
+      if (sl.position.y > 8.5) sl.position.y = 0.5;
+      sl.material.opacity = 0.35 + 0.35 * Math.sin(pState.t * 5.2 + i * 0.75);
+    });
+    escapePortal.light.intensity = 3.2 + Math.sin(ts * 0.0049) * 0.7 + Math.random() * 0.3;
+    escapePortal.portalMesh.material.emissiveIntensity = 0.55 + 0.4 * Math.sin(ts * 0.003);
+  }
+
+  renderer.render(scene, camera);
+}
+
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
